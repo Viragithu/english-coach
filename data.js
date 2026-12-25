@@ -28,7 +28,7 @@ const pairCard = ([a, aFa, b, bFa, tip]) => ({ id: 'P_' + a + '_' + b, type: 'pa
 
 // [انگلیسی، معنی، جمله‌ی نمونه، ترجمه‌ی جمله]
 const BANDS = [
-  { title: 'من، تو، این، آن', words: [
+  { title: 'جمله‌ی ساده و ضمیرها', goal: 'درباره‌ی آدم‌ها و چیزهای آشنا یک جمله‌ی کوتاه بسازی.', note: 'I am برای «من هستم» است؛ he و she برای او، و it برای چیز یا حیوان. در گفتار، I am معمولاً I’m می‌شود.', words: [
     ['I','من','I am happy.','من خوشحالم.'],
     ['you','تو، شما','You are my friend.','تو دوست من هستی.'],
     ['he','او (مرد)','He is my father.','او پدر من است.'],
@@ -50,7 +50,7 @@ const BANDS = [
     ['my','مال من (ـَم)','This is my book.','این کتاب من است.'],
     ['your','مال تو (ـَت)','What is your name?','اسمت چیست؟'],
   ]},
-  { title: 'فعل‌های اصلی', words: [
+  { title: 'کارهای روزمره و خواسته‌ها', goal: 'بگویی چه کار می‌کنی، چه می‌خواهی یا چه چیزی را دوست داری.', note: 'بعد از I/you/we/they فعل معمولاً ساده می‌آید: I work, we eat. برای درخواست، جمله‌های کامل را با صدا تمرین کن.', words: [
     ['have','داشتن','I have two children.','من دو بچه دارم.'],
     ['go','رفتن','I go to school.','من به مدرسه می‌روم.'],
     ['come','آمدن','Come here, please.','لطفاً بیا اینجا.'],
@@ -72,7 +72,7 @@ const BANDS = [
     ['need','نیاز داشتن','I need help.','من به کمک نیاز دارم.'],
     ['can','توانستن','I can see you.','من می‌توانم تو را ببینم.'],
   ]},
-  { title: 'آدم‌ها و چیزها', words: [
+  { title: 'آدم‌ها، خانه و خوراکی‌ها', goal: 'چیزها و آدم‌های اطرافت را توصیف کنی.', note: 'اسم‌ها را در جمله یاد بگیر. a معمولاً پیش از یک چیزِ قابل‌شمارش می‌آید؛ water معمولاً بدون a گفته می‌شود.', words: [
     ['man','مرد','That man is my father.','آن مرد پدر من است.'],
     ['woman','زن','The woman is happy.','آن زن خوشحال است.'],
     ['child','بچه','The child is tired.','بچه خسته است.'],
@@ -94,7 +94,7 @@ const BANDS = [
     ['school','مدرسه','The children are at school.','بچه‌ها مدرسه هستند.'],
     ['name','اسم','My name is Sara.','اسم من سارا است.'],
   ]},
-  { title: 'زمان و صفت‌ها', words: [
+  { title: 'زمان و توصیف', goal: 'درباره‌ی امروز، فردا و حالتت جمله بسازی.', note: 'today و tomorrow معمولاً آخر جمله می‌آیند: I’m busy today. صفتی مثل tired بعد از am/is می‌آید.', words: [
     ['day','روز','Have a good day!','روز خوبی داشته باشی!'],
     ['night','شب','Good night.','شب بخیر.'],
     ['today','امروز','I am busy today.','امروز سرم شلوغ است.'],
@@ -116,7 +116,7 @@ const BANDS = [
     ['happy','خوشحال','I am happy today.','امروز خوشحالم.'],
     ['tired','خسته','She is tired.','او خسته است.'],
   ]},
-  { title: 'سؤال‌ها و حرف‌های اضافه', words: [
+  { title: 'پرسیدن سؤال و گفتن مکان', goal: 'سؤال‌های کوتاه بپرسی و مکان را توضیح بدهی.', note: 'What/where/when نوع سؤال را مشخص می‌کنند. in یعنی داخل/در؛ on یعنی روی؛ at برای نقطه یا ساعت دقیق می‌آید.', words: [
     ['what','چه، چی','What is this?','این چیست؟'],
     ['where','کجا','Where is my bag?','کیفم کجاست؟'],
     ['who','چه کسی','Who is that man?','آن مرد کیست؟'],
@@ -138,7 +138,7 @@ const BANDS = [
     ['some','مقداری، چند تا','I want some water.','کمی آب می‌خواهم.'],
     ['again','دوباره','Say it again, please.','لطفاً دوباره بگو.'],
   ]},
-  { title: 'عددها، رنگ‌ها و چیزهای روزمره', words: [
+  { title: 'عدد، رنگ و خرید ساده', goal: 'عددها و رنگ‌ها را بفهمی و در موقعیت خرید استفاده کنی.', note: 'عدد را پیش از اسم می‌آوریم: two books. در خرید، جمله‌ی کامل مثل How much is it? از حفظ‌کردن کلمه‌ی تنها کاربردی‌تر است.', words: [
     ['one','یک (عدد ۱)','I have one child.','من یک بچه دارم.'],
     ['two','دو','Two teas, please.','دو چای، لطفاً.'],
     ['three','سه','I have three books.','من سه کتاب دارم.'],
@@ -164,7 +164,44 @@ const BANDS = [
 
 const wordCard = ([en, fa, ex, exFa]) => ({ id: 'W_' + en, type: 'word', en, fa, ex, exFa });
 
+// سطح آغازین: درس‌ها با گفت‌وگوی کوتاه و عبارت‌های کامل شروع می‌شوند.
+// واژه‌های آشنای فهرست قبلی به همین کارت‌های ثابت منتقل شده‌اند تا دوباره‌کاری نشود.
+const STARTER_LESSONS = [
+  { title: 'سلام و احوال‌پرسی', goal: 'سلام کنی و جواب ساده بدهی.', note: 'در گفت‌وگوی دوستانه، «How’s it going?» یعنی «اوضاع چطوره؟». جواب کوتاه «I’m good» طبیعی است؛ I’m کوتاه‌شده‌ی I am است.',
+    chunks: [['Hi! How are you?', 'سلام! حالت چطوره؟'], ['I’m good, thanks.', 'خوبم، ممنون.'], ['Hey, how’s it going?', 'سلام، اوضاع چطوره؟']],
+    words: [['hi','سلام','Hi, how are you?','سلام، حالت چطوره؟'], ['you','تو، شما','How are you?','حالت چطوره؟'], ['are','هستی، هستیم، هستند','How are you today?','امروز حالت چطوره؟'], ['good','خوب','I’m good, thanks.','خوبم، ممنون.'], ['thanks','ممنون','Thanks! See you later.','ممنون! بعداً می‌بینمت.']] },
+  { title: 'اسم و آشنایی', goal: 'اسمت را بگویی و اسم طرف مقابل را بپرسی.', note: 'I’m شکل گفتاری I am است. در سؤال، What’s همان What is است.',
+    chunks: [['What’s your name?', 'اسمت چیه؟'], ['Nice to meet you.', 'از آشنایی باهات خوشحالم.']],
+    words: [['I','من','I’m Alex.','من الکس هستم.'], ['my','مال من، ـَم','My name is Alex.','اسم من الکس است.'], ['name','اسم','What’s your name?','اسمت چیه؟'], ['your','مال تو، ـَت','What’s your name?','اسمت چیه؟'], ['nice','خوشایند، خوب','Nice to meet you.','از آشنایی باهات خوشحالم.']] },
+  { title: 'اهل کجایی؟', goal: 'درباره‌ی محل زندگی و اهل کجا بودن حرف بزنی.', note: 'Where برای پرسیدن مکان است. «I’m from…» درباره‌ی زادگاه یا کشور است؛ «I live in…» درباره‌ی محل زندگی.',
+    chunks: [['Where are you from?', 'اهل کجایی؟'], ['I’m from Iran.', 'من اهل ایرانم.']],
+    words: [['where','کجا','Where are you from?','اهل کجایی؟'], ['from','از، اهلِ','I’m from Iran.','من اهل ایرانم.'], ['live','زندگی کردن','I live in Tehran.','من تهران زندگی می‌کنم.'], ['in','در، داخلِ','I live in Tehran.','من تهران زندگی می‌کنم.'], ['Tehran','تهران','I live in Tehran.','من تهران زندگی می‌کنم.']] },
+  { title: 'سفارش ساده', goal: 'در کافه مؤدبانه چیزی بخواهی و قیمت را بپرسی.', note: '«Could I get…?» و «I’d like…» درخواست‌های مودبانه و رایج‌اند. در گفتار، I’d کوتاه‌شده‌ی I would است.',
+    chunks: [['Could I get a coffee, please?', 'ممکنه یک قهوه بهم بدین، لطفاً؟'], ['How much is it?', 'قیمتش چنده؟']],
+    words: [['coffee','قهوه','Could I get a coffee, please?','ممکنه یک قهوه بهم بدین، لطفاً؟'], ['water','آب','I’d like some water.','یکم آب می‌خوام.'], ['please','لطفاً','A coffee, please.','یک قهوه، لطفاً.'], ['some','کمی، مقداری','I’d like some water.','یکم آب می‌خوام.'], ['much','چقدر، زیاد','How much is it?','قیمتش چنده؟']] },
+  { title: 'کمک خواستن', goal: 'آدرس بپرسی و بگویی کمک یا توضیح لازم داری.', note: 'Can you…? برای درخواست کمک یا پرسیدن توانایی به کار می‌رود. «I don’t understand» یعنی متوجه نمی‌شوم؛ don’t شکل گفتاری do not است.',
+    chunks: [['Excuse me, where’s the restroom?', 'ببخشید، سرویس بهداشتی کجاست؟'], ['Can you help me?', 'می‌تونی کمکم کنی؟']],
+    words: [['restroom','سرویس بهداشتی','Excuse me, where’s the restroom?','ببخشید، سرویس بهداشتی کجاست؟'], ['can','توانستن','Can you help me?','می‌تونی کمکم کنی؟'], ['help','کمک کردن','Can you help me?','می‌تونی کمکم کنی؟'], ['understand','فهمیدن، متوجه شدن','I don’t understand.','متوجه نمی‌شم.'], ['sorry','متأسف، ببخشید','I’m sorry.','ببخشید.']] },
+  { title: 'کار و برنامه‌ی روزانه', goal: 'از ساعت و کارهای روزمره حرف بزنی.', note: 'برای عادت و برنامه‌ی معمول از زمان حال ساده استفاده می‌کنیم: I go to work. برای ساعت می‌گوییم at eight.',
+    chunks: [['What time do you go to work?', 'ساعت چند سر کار می‌ری؟'], ['I go to work at eight.', 'من ساعت هشت سر کار می‌رم.']],
+    words: [['what','چه، چی','What time do you start?','کی شروع می‌کنی؟'], ['time','وقت، ساعت','What time do you start?','کی شروع می‌کنی؟'], ['go','رفتن','I go to work at eight.','من ساعت هشت سر کار می‌رم.'], ['work','کار کردن','I work today.','من امروز کار می‌کنم.'], ['today','امروز','I work today.','من امروز کار می‌کنم.']] },
+];
+const STARTER_WORDS = new Set(STARTER_LESSONS.flatMap(l => l.words.map(w => w[0])));
+const BASE_WORDS = new Map(BANDS.flatMap(b => b.words).map(w => [w[0], w]));
+const starterStages = [{ id: 's0', title: 'سطح آغازین: گفت‌وگوی روزمره (Pre-A1)', units: STARTER_LESSONS.map((l, i) => ({
+  id: 'f0_' + (i + 1), title: l.title, goal: l.goal, note: l.note,
+  cards: [
+    ...l.chunks.map((x, j) => ({ id: `C_f0_${i + 1}_${j + 1}`, type: 'word', kind: 'chunk', en: x[0], fa: x[1], ex: x[0], exFa: x[1] })),
+    ...l.words.map(w => {
+      const base = BASE_WORDS.get(w[0]);
+      return base ? { ...wordCard(base), ex: w[2], exFa: w[3] } : wordCard(w);
+    }),
+  ],
+})) }];
+for (const band of BANDS) band.words = band.words.filter(w => !STARTER_WORDS.has(w[0]));
+
 const STAGES = [
+  ...starterStages,
   { id: 's1', title: 'مرحله‌ی ۱: الفبا و صداها', units: [
     { id: 'u1_1', title: 'حروف A تا G', cards: LETTERS.slice(0, 7).map(letterCard) },
     { id: 'u1_2', title: 'حروف H تا N', cards: LETTERS.slice(7, 14).map(letterCard) },
@@ -172,8 +209,8 @@ const STAGES = [
     { id: 'u1_4', title: 'حروف V تا Z', cards: LETTERS.slice(21).map(letterCard) },
     { id: 'u1_5', title: 'صداهای سخت برای فارسی‌زبان‌ها', cards: PAIRS.map(pairCard) },
   ]},
-  { id: 's2', title: 'مرحله‌ی ۲: ۱۲۰ کلمه‌ی اول', units: BANDS.map((b, i) => ({
-    id: 'u2_' + (i + 1), title: b.title, cards: b.words.map(wordCard),
+  { id: 's2', title: 'مرحله‌ی ۲: واژه‌ها و جمله‌های روزمره', units: BANDS.map((b, i) => ({
+    id: 'u2_' + (i + 1), title: b.title, goal: b.goal, note: b.note, cards: b.words.map(wordCard),
   }))},
 ];
 

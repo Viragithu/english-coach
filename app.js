@@ -42,6 +42,7 @@ function checkTyped(input, answer, lenient) {
 const UNITS = [], CARDS = {};
 STAGES.forEach(st => st.units.forEach(u => { u.stage = st; u.cards.forEach(c => { c.unit = u.id; CARDS[c.id] = c; }); UNITS.push(u); }));
 const WORD_CARDS = Object.values(CARDS).filter(c => c.type === 'word');
+const VOCAB_CARDS = WORD_CARDS.filter(c => c.kind !== 'chunk');
 const LETTER_CARDS = Object.values(CARDS).filter(c => c.type === 'letter');
 
 // ---------- وضعیت ----------
@@ -126,10 +127,10 @@ function newReason() {
 const dueCards = () => Object.keys(S.cards).filter(id => CARDS[id] && S.cards[id].state !== 'new' && S.cards[id].due <= Date.now()).sort((a, b) => S.cards[a].due - S.cards[b].due);
 const currentUnit = () => UNITS.find(u => !S.unitPass[u.id]);
 const newCandidates = () => { const u = currentUnit(); return u ? u.cards.filter(c => stateOf(c.id) === 'new') : []; };
-const learnedWords = () => WORD_CARDS.filter(c => stateOf(c.id) === 'review').length;
+const learnedWords = () => VOCAB_CARDS.filter(c => stateOf(c.id) === 'review').length;
 const learnedCards = () => Object.keys(S.cards).filter(id => CARDS[id] && S.cards[id].state === 'review').length;
 const strongCards = () => Object.keys(S.cards).filter(id => CARDS[id] && S.cards[id].state === 'review' && S.cards[id].ivl >= 21).length;
-const introducedWords = () => WORD_CARDS.filter(c => stateOf(c.id) !== 'new');
+const introducedWords = () => VOCAB_CARDS.filter(c => stateOf(c.id) !== 'new');
 
 function unitTestStatus(u) {
   const left = u.cards.filter(c => stateOf(c.id) === 'new').length;
@@ -186,7 +187,7 @@ document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.isComposi
 
 // ---------- ساخت سؤال ----------
 function distractors(card, n, key) {
-  const same = card.type === 'word' ? WORD_CARDS : LETTER_CARDS;
+  const same = card.type === 'word' ? (card.kind === 'chunk' ? WORD_CARDS.filter(c => c.kind === 'chunk') : VOCAB_CARDS) : LETTER_CARDS;
   const pool = shuffle(same.filter(c => c.id !== card.id));
   pool.sort((a, b) => (b.unit === card.unit) - (a.unit === card.unit));
   const out = [], seen = new Set([card[key]]);
@@ -232,10 +233,18 @@ function buildQ(type, card, opt = {}) {
   return q;
 }
 
+function canTypeEnglish(card) {
+  if (!card.unit || !card.unit.startsWith('f0_')) return true;
+  const alphabet = STAGES.find(st => st.id === 's1');
+  return !alphabet || alphabet.units.every(u => S.unitPass[u.id]);
+}
+
 function chooseType(card, item) {
   if (card.type === 'letter') return item.tries === 0 && item.isNew ? 'firstLetter' : one(['hearLetter', 'firstLetter', 'hearLetter']);
   if (card.type === 'pair') return 'pairHear';
   const c = cs(card.id);
+  // تا وقتی الفبا درس داده نشده، از زبان‌آموز صفر تایپ انگلیسی نخواه.
+  if (!canTypeEnglish(card)) return one(['enfa', 'audioEn']);
   if (item.wrong) return 'faType';
   if (item.isNew) return item.tries === 0 ? 'enfa' : 'audioEn';
   if (c.lapses > 0 && c.reps < 3) return 'faType';
@@ -335,8 +344,11 @@ function renderIntro(item, card) {
   let body = '';
   if (card.type === 'letter') body = `<div class="huge en">${card.l} ${card.l.toLowerCase()}</div><div class="hint">اسم حرف: <b class="en">${esc(card.say)}</b></div><div class="ex en">${esc(card.ex)}</div><div class="hint">${esc(card.exFa)}</div>`;
   else if (card.type === 'pair') body = `<div class="pair"><div><div class="big en">${esc(card.a)}</div><div>${esc(card.aFa)}</div><button class="ghost" data-say="${esc(card.a)}">🔊</button></div><div><div class="big en">${esc(card.b)}</div><div>${esc(card.bFa)}</div><button class="ghost" data-say="${esc(card.b)}">🔊</button></div></div><div class="tip">💡 ${esc(card.tip)}</div><div class="hint">چند بار گوش بده و بلند تکرار کن تا فرقشان را بشنوی.</div>`;
-  else body = `<div class="huge en">${esc(card.en)}</div><div class="big">${esc(card.fa)}</div><div class="ex en">${esc(card.ex)} <button class="ghost sm" data-say="${esc(card.ex)}">🔊</button></div><div class="hint">${esc(card.exFa)}</div>`;
-  $app().innerHTML = `<div class="qwrap">${sesHead()}<div class="qcard intro"><div class="tag">کارت جدید</div>${body}
+  else if (card.kind === 'chunk') body = `<div class="sent en">${esc(card.en)}</div><div class="big">${esc(card.fa)}</div><div class="hint">این عبارت را یک‌جا یاد بگیر؛ بعداً کلمه‌های مهمش را جداگانه مرور می‌کنی.</div>`;
+  else body = `<div class="sent en">${esc(card.ex)}</div><div class="hint">${esc(card.exFa)}</div><hr><div class="hint">واژه‌ی کلیدی این جمله</div><div class="big en">${esc(card.en)}</div><div class="big">${esc(card.fa)}</div><button class="ghost sm" data-say="${esc(card.ex)}">🔊 جمله را گوش بده</button>`;
+  const lesson = card.unit && UNITS.find(u => u.id === card.unit);
+  $app().innerHTML = `<div class="qwrap">${sesHead()}<div class="qcard intro"><div class="tag">${card.kind === 'chunk' ? 'عبارت تازه' : 'کارت واژه در جمله'}</div>
+    ${lesson && lesson.goal ? `<div class="notice"><b>هدف درس:</b> ${esc(lesson.goal)}</div>` : ''}${lesson && lesson.note ? `<div class="tip"><b>نکته:</b> ${esc(lesson.note)}</div>` : ''}${body}
     ${card.type !== 'pair' ? `<div class="audio"><button class="ghost" data-say="${esc(spoken(card))}">🔊 گوش بده</button><button class="ghost" data-slow="${esc(spoken(card))}">🐢 آهسته</button></div>` : ''}
     <div class="shadow">🗣️ بلند بگو، سه بار. (تقلید صدا یکی از بهترین راه‌های یادگیری تلفظ است.)</div>
     ${card.type === 'word' ? `<label class="mnem">ترفند حفظ کردن خودت (اختیاری)<input id="mn" placeholder="مثلاً: tired مثل «تایر پنچر» که خسته است" value="${esc(S.mnem[card.id] || '')}"></label>` : ''}
@@ -393,7 +405,7 @@ function showFeedback(card, q, r, kind) {
   if (card.type === 'word') ans = `<div class="huge en">${esc(card.en)}</div><div class="big">${esc(card.fa)}</div><div class="ex en">${esc(card.ex)}</div><div class="hint">${esc(card.exFa)}</div>${S.mnem[card.id] ? `<div class="tip">💡 ترفند خودت: ${esc(S.mnem[card.id])}</div>` : ''}`;
   else if (card.type === 'letter') ans = `<div class="huge en">${card.l} ${card.l.toLowerCase()}</div><div class="hint">اسم حرف: <b class="en">${esc(card.say)}</b> · <span class="en">${esc(card.ex)}</span> (${esc(card.exFa)})</div>`;
   else { const right = q.choices.find(c => c.correct); ans = `<div class="big en">${esc(right.label)}</div><div>${esc(right.sub)}</div><div class="tip">💡 ${esc(card.tip)}</div><div class="audio"><button class="ghost" data-say="${esc(card.a)}">🔊 ${esc(card.a)}</button><button class="ghost" data-say="${esc(card.b)}">🔊 ${esc(card.b)}</button></div>`; }
-  const mustType = kind === 'wrong' && card.type === 'word';
+  const mustType = kind === 'wrong' && card.type === 'word' && canTypeEnglish(card);
   $app().innerHTML = `<div class="qwrap">${sesHead()}
     <div class="qcard fb ${kind}"><div class="tag">${kind === 'near' ? '✅ قبول، ولی املا دقیق نبود' : '❌ جواب درست'}</div>
     ${r.typed ? `<div class="hint">تو نوشتی: <span class="en strike">${esc(r.typed)}</span></div>` : ''}
@@ -432,7 +444,7 @@ function sessionSummary() {
 let TEST = null;
 function startUnitTest(u) {
   const items = shuffle(u.cards.flatMap(c => c.type === 'pair' ? [{ c, which: 'a' }, { c, which: 'b' }] : [{ c }]));
-  items.forEach((it, i) => { it.type = it.c.type === 'letter' ? (i % 3 === 2 ? 'firstLetter' : 'hearLetter') : it.c.type === 'pair' ? 'pairHear' : (i % 2 ? 'dict' : 'faType'); });
+  items.forEach((it, i) => { it.type = it.c.type === 'letter' ? (i % 3 === 2 ? 'firstLetter' : 'hearLetter') : it.c.type === 'pair' ? 'pairHear' : !canTypeEnglish(it.c) ? (i % 2 ? 'audioEn' : 'enfa') : (i % 2 ? 'dict' : 'faType'); });
   TEST = { u, items, i: 0, res: [] };
   $app().innerHTML = `<div class="page"><h2>آزمون واحد: ${esc(u.title)}</h2><ul class="rules">
     <li>${nf(items.length)} سؤال، همه از کارت‌های همین واحد.</li><li>برای قبولی حداقل <b>۸۵٪</b> لازم است.</li>
@@ -465,15 +477,79 @@ function unitResult() {
   document.getElementById('home').onclick = () => go('home');
 }
 
+// ---------- آزمون جایابی (رد کردن واحدهای واقعاً بلد) ----------
+let PLACE = null;
+function placementIntro() {
+  const first = UNITS.find(u => !S.unitPass[u.id]);
+  if (!first) {
+    $app().innerHTML = `<div class="page center"><h2>🎯 همه‌ی واحدها قبلاً رد شده‌اند</h2><p>برای مرور دوباره از تمرین روزانه استفاده کن.</p><button class="primary wide" id="home">خانه</button></div>`;
+    document.getElementById('home').onclick = () => go('home'); return;
+  }
+  $app().innerHTML = `<div class="page"><button class="ghost sm" id="back">→ برگشت</button><h2>🎯 آزمون جایابی</h2>
+    <p>از اولین واحدی که هنوز قبول نشده‌ای شروع می‌کنیم. در هر واحد چند سؤال می‌آید؛ برای رد کردنش باید حداقل ۸۵٪ درست جواب بدهی. آزمون در اولین واحدی که نیاز به تمرین دارد متوقف می‌شود.</p>
+    <ul class="rules"><li>مرورهای قبلی پاک نمی‌شوند.</li><li>واحدهای قبول‌شده به‌عنوان کارت‌های مرور با فاصله‌ی طولانی ثبت می‌شوند.</li><li>اگر از صفحه بیرون بروی یا وقت سؤال تمام شود، آن سؤال غلط حساب می‌شود.</li></ul>
+    <div class="notice">شروع از: ${esc(first.stage.title)} · ${esc(first.title)}</div>
+    <button class="primary wide" id="go">شروع جایابی</button></div>`;
+  document.getElementById('back').onclick = () => go('games');
+  document.getElementById('go').onclick = startPlacement;
+}
+function startPlacement() {
+  const units = UNITS.filter(u => !S.unitPass[u.id]);
+  PLACE = { units, ui: 0, items: [], qi: 0, results: [] };
+  placementUnit();
+}
+function placementUnit() {
+  if (PLACE.ui >= PLACE.units.length) return placementDone();
+  const u = PLACE.units[PLACE.ui];
+  const chosen = pick(u.cards, Math.min(7, u.cards.length));
+  PLACE.items = chosen.map((c, i) => ({ c, type: c.type === 'letter' ? (i % 2 ? 'firstLetter' : 'hearLetter') : c.type === 'pair' ? 'pairHear' : !canTypeEnglish(c) ? (i % 2 ? 'audioEn' : 'enfa') : (i % 3 === 0 ? 'enfa' : i % 3 === 1 ? 'faType' : 'dict') }));
+  PLACE.qi = 0; PLACE.results = [];
+  placementQ();
+}
+function placementQ() {
+  if (PLACE.qi >= PLACE.items.length) return placementUnitResult();
+  const u = PLACE.units[PLACE.ui], it = PLACE.items[PLACE.qi];
+  const q = buildQ(it.type, it.c);
+  renderQ(q, { lenient: true, seconds: q.mc ? 12 : 22,
+    head: `<div class="shead"><span>جایابی · ${esc(u.title)}</span><span>${nf(PLACE.qi + 1)}/${nf(PLACE.items.length)}</span></div>`,
+    onAnswer: r => { PLACE.results.push({ c: it.c, ok: r.correct }); PLACE.qi++; setTimeout(placementQ, r.correct ? 350 : 800); } });
+}
+function placementUnitResult() {
+  const u = PLACE.units[PLACE.ui], ok = PLACE.results.filter(r => r.ok).length;
+  const score = ok / PLACE.results.length, pass = score >= 0.85;
+  if (pass) {
+    const now = Date.now(); S.unitPass[u.id] = { t: now, score, placed: true }; delete S.unitFail[u.id];
+    // کارت‌های آزموده‌نشده هم در این واحد از سهم کارت جدید بیرون می‌آیند؛ مرورشان دیرتر می‌رسد.
+    for (const card of u.cards) {
+      const c = cs(card.id);
+      if (c.state === 'new') Object.assign(c, { state: 'review', due: now + 30 * DAY, ivl: 30, ease: Math.max(c.ease || 2.4, 2.4), reps: 3, lapses: 0, intro: now });
+    }
+    save(); PLACE.ui++;
+    if (PLACE.ui < PLACE.units.length) return placementUnit();
+    return placementDone();
+  }
+  const wrongIds = [...new Set(PLACE.results.filter(r => !r.ok).map(r => r.c.id))];
+  wrongIds.forEach(id => { const c = cs(id); c.due = Date.now(); c.ivl = 1; });
+  save();
+  $app().innerHTML = `<div class="page center"><div class="huge">📍</div><h2>از این واحد شروع می‌کنیم</h2>
+    <p class="big">${esc(u.title)} · ${pct(score)}</p><p>واحدهای قبلی به‌عنوان مرورهای سبک ثبت شدند. این واحد و واحدهای بعدی را با درس و مرور معمولی یاد می‌گیری.</p>
+    <button class="primary wide" id="home">رفتن به درس‌ها</button></div>`;
+  PLACE = null; document.getElementById('home').onclick = () => go('home');
+}
+function placementDone() {
+  $app().innerHTML = `<div class="page center"><div class="huge">🏆</div><h2>همه‌ی واحدهای فعلی را بلدی</h2><p>کارت‌ها برای مرورهای سبک در برنامه ثبت شدند.</p><button class="primary wide" id="home">خانه</button></div>`;
+  PLACE = null; document.getElementById('home').onclick = () => go('home');
+}
+
 // ---------- آزمون تعیین سطح (هر ۲۰ ساعت یک بار) ----------
 let LT = null;
 function levelLabel(v) {
-  if (v < 300) return ['مبتدی مطلق', 'Pre-A1'];
-  if (v < 1000) return ['مبتدی', 'A1'];
-  if (v < 2000) return ['پایه', 'A2'];
-  if (v < 3250) return ['متوسط', 'B1'];
-  if (v < 4500) return ['بالاتر از متوسط', 'B2'];
-  return ['پیشرفته', 'C1+'];
+  if (v < 300) return 'واژگان آغازین';
+  if (v < 1000) return 'واژگان پایه';
+  if (v < 2000) return 'واژگان رو به گسترش';
+  if (v < 3250) return 'واژگان گسترده';
+  if (v < 4500) return 'واژگان پیشرفته‌تر';
+  return 'واژگان بسیار گسترده';
 }
 function levelIntro() {
   const last = S.levelTests[S.levelTests.length - 1];
@@ -495,7 +571,7 @@ function levelIntro() {
 }
 function levelHistory() {
   if (!S.levelTests.length) return '';
-  return `<h3>سابقه</h3><div class="hist">${S.levelTests.slice().reverse().map(t => { const [l, c] = levelLabel(t.vocab); return `<div class="hrow ${t.invalid ? 'invalid' : ''}"><span>${new Date(t.t).toLocaleDateString('fa-IR')}</span><b>حدود ${nf(t.vocab)} کلمه</b><span>${l} (<bdi class="en">${c}</bdi>)</span>${t.invalid ? '<span class="chip bad">نامعتبر</span>' : ''}</div>`; }).join('')}</div>`;
+  return `<h3>سابقه‌ی واژگان</h3><div class="hist">${S.levelTests.slice().reverse().map(t => `<div class="hrow ${t.invalid ? 'invalid' : ''}"><span>${new Date(t.t).toLocaleDateString('fa-IR')}</span><b>حدود ${nf(t.vocab)} کلمه</b><span>${levelLabel(t.vocab)}</span>${t.invalid ? '<span class="chip bad">نامعتبر</span>' : ''}</div>`).join('')}</div>`;
 }
 function startLevel() {
   LT = { b: 0, flags: { left: 0, fast: 0, guess: 0 }, bands: [], t0: Date.now() };
@@ -545,13 +621,13 @@ function levelBandEnd() {
   const rec = { t: Date.now(), vocab, bands: LT.bands.map(b => Math.round(b.frac * 100)), flags: LT.flags, invalid: flagsN >= 3 };
   S.levelTests.push(rec); save();
   const prev = S.levelTests.filter(t => !t.invalid).slice(-2, -1)[0];
-  const [l, cefr] = levelLabel(vocab);
+  const band = levelLabel(vocab);
   $app().innerHTML = `<div class="page center"><div class="huge">🎴</div><h2>نتیجه‌ی محک سطح</h2>
     ${rec.invalid ? '<div class="notice bad">این آزمون به خاطر تخلف‌ها (بیرون رفتن از صفحه یا کلیک الکی) نامعتبر است و در اهداف حساب نمی‌شود.</div>' : ''}
-    <p class="big">حدود <b>${nf(vocab)}</b> کلمه</p><p>سطح تقریبی: <b>${l}</b> (<bdi class="en">${cefr}</bdi>)${prev ? ` · قبلی: ${nf(prev.vocab)}` : ''}</p>
+    <p class="big">حدود <b>${nf(vocab)}</b> کلمه</p><p>برآورد واژگان: <b>${band}</b>${prev ? ` · قبلی: ${nf(prev.vocab)}` : ''}</p>
     <div class="bands">${LT.bands.map(b => `<div class="band"><span>${esc(b.label)}</span><div class="bbar"><i style="width:${b.frac * 100}%"></i></div><span>${b.skipped ? 'نرسیدی' : pct(b.frac)}</span></div>`).join('')}</div>
     <p class="hint">تخلف‌ها: بیرون رفتن ${nf(LT.flags.left)} · کلیک الکی ${nf(LT.flags.fast)} · حدسِ لو رفته ${nf(LT.flags.guess)}</p>
-    <p class="hint">این عدد یک تخمین است، نه نمره‌ی رسمی. مهم این است که ماه‌به‌ماه بالا برود.</p>
+    <p class="hint">این آزمون فقط واژگان را تخمین می‌زند و سطح CEFR نیست؛ برای تعیین سطح واقعی باید شنیدن، خواندن، گفتن و نوشتن هم سنجیده شود.</p>
     <button class="primary wide" id="home">خانه</button></div>`;
   LT = null;
   document.getElementById('home').onclick = () => go('home');
@@ -560,7 +636,7 @@ function levelBandEnd() {
 // ---------- بازی‌ها ----------
 function gamePool(min) {
   const intro = introducedWords();
-  return intro.length >= min ? { pool: intro, base: false } : { pool: WORD_CARDS.slice(0, Math.max(min, 20)), base: true };
+  return intro.length >= min ? { pool: intro, base: false } : { pool: VOCAB_CARDS.slice(0, Math.max(min, 20)), base: true };
 }
 const best = (k, f = 'score') => S.games[k].reduce((m, g) => Math.max(m, g[f] || 0), 0);
 
@@ -670,7 +746,8 @@ const MILESTONES = [
   { id: 'st3', icon: '🔥', t: '۳ روز پشت سر هم', p: () => [S.bestStreak || 0, 3] },
   { id: 'st7', icon: '🔥', t: '۷ روز پشت سر هم (جایزه: یخ رکورد)', p: () => [S.bestStreak || 0, 7] },
   { id: 'wk5', icon: '📅', t: 'هفته‌ی موفق: ۵ روز از ۷ روز اخیر', p: () => [weekMet(), 5] },
-  { id: 'alpha', icon: '🔤', t: 'قبولی در کل مرحله‌ی الفبا', p: () => [STAGES[0].units.filter(u => S.unitPass[u.id]).length, STAGES[0].units.length] },
+  { id: 'starter', icon: '💬', t: 'اتمام درس‌های گفت‌وگوی روزمره', p: () => { const s = STAGES.find(x => x.id === 's0'); const n = s.units.filter(u => S.unitPass[u.id]).length; return [n, s.units.length]; } },
+  { id: 'alpha', icon: '🔤', t: 'قبولی در کل مرحله‌ی الفبا', p: () => { const s = STAGES.find(x => x.id === 's1'); const n = s.units.filter(u => S.unitPass[u.id]).length; return [n, s.units.length]; } },
   { id: 'lvl1', icon: '🎴', t: 'اولین محک سطح معتبر', p: () => [Math.min(1, validTests().length), 1] },
   { id: 'w25', icon: '📗', t: '۲۵ کلمه یاد گرفته', p: () => [learnedWords(), 25] },
   { id: 'st14', icon: '🔥', t: '۱۴ روز پشت سر هم', p: () => [S.bestStreak || 0, 14] },
@@ -679,8 +756,8 @@ const MILESTONES = [
   { id: 'm3', icon: '🃏', t: '۳ ستاره در بازی جفت‌ها', p: () => [S.games.match.reduce((m, g) => Math.max(m, g.stars), 0), 3] },
   { id: 'str30', icon: '💪', t: '۳۰ کارت «محکم» (فاصله‌ی مرور ۲۱ روز یا بیشتر)', p: () => [strongCards(), 30] },
   { id: 'st30', icon: '🏅', t: '۳۰ روز پشت سر هم', p: () => [S.bestStreak || 0, 30] },
-  { id: 'w120', icon: '📘', t: 'هر ۱۲۰ کلمه‌ی مرحله‌ی ۲ یاد گرفته', p: () => [learnedWords(), 120] },
-  { id: 'stage2', icon: '🏆', t: 'قبولی در کل مرحله‌ی ۲', p: () => [STAGES[1].units.filter(u => S.unitPass[u.id]).length, STAGES[1].units.length] },
+  { id: 'w120', icon: '📘', t: 'یادگیری همه‌ی واژه‌های اصلی مسیر', p: () => [learnedWords(), VOCAB_CARDS.length] },
+  { id: 'stage2', icon: '🏆', t: 'قبولی در کل مرحله‌ی واژگان پایه', p: () => { const s = STAGES.find(x => x.id === 's2'); const n = s.units.filter(u => S.unitPass[u.id]).length; return [n, s.units.length]; } },
   { id: 'lvlup', icon: '📈', t: '۳۰۰ کلمه بیشتر از اولین محک سطح', p: () => { const v = validTests(); return v.length < 2 ? [0, 300] : [Math.max(0, v[v.length - 1].vocab - v[0].vocab), 300]; } },
 ];
 function checkMilestones() {
@@ -754,7 +831,7 @@ function renderHome() {
       <div><b>${nf(learnedCards())}</b><span>کارت یاد گرفته</span></div>
       <div><b>${nf(strongCards())}</b><span>کارت محکم</span></div>
       <div><b>${acc === null ? '—' : pct(acc)}</b><span>دقت مرور (۷ روز)</span></div>
-      <div><b><bdi class="en">${lastLvl ? levelLabel(lastLvl.vocab)[1] : '?'}</bdi></b><span>${lastLvl ? 'حدود ' + nf(lastLvl.vocab) + ' کلمه' : 'محک سطح نداده‌ای'}</span></div>
+      <div><b>${lastLvl ? levelLabel(lastLvl.vocab) : '—'}</b><span>${lastLvl ? 'تخمین واژه‌ها: ' + nf(lastLvl.vocab) : 'محک واژگان نداده‌ای'}</span></div>
     </section>
     <section class="box"><div class="hint">این هفته (هدف: ۵ روز از ۷)</div>${weekStrip()}</section>
     <section class="box"><div class="hint">هدف‌های بعدی</div>${nextGoals(3).map(goalRow).join('')}</section>
@@ -770,6 +847,7 @@ function renderHome() {
 function renderGames() {
   const last = S.levelTests[S.levelTests.length - 1], lvlWait = last ? last.t + 20 * HOUR - Date.now() : 0;
   $app().innerHTML = `<div class="page"><h2>بازی‌ها و محک سطح</h2>
+    <button class="gcard main" id="place"><span class="gic">🎯</span><div><b>آزمون جایابی</b><small>واحدهای بلد را رد کن و از اولین جایی که نیاز به یادگیری داری شروع کن.</small></div></button>
     <button class="gcard main" id="lvl"><span class="gic">🎴</span><div><b>محک سطح</b><small>تخمین تعداد کلمه‌هایی که واقعاً بلدی، با جریمه‌ی حدس و چک دوباره. ${lvlWait > 0 ? `باز می‌شود تا ${fmtWait(lvlWait)} دیگر.` : 'الان آماده است.'}</small></div></button>
     <button class="gcard" id="spd"><span class="gic">⚡</span><div><b>سرعت: درست یا غلط</b><small>۶۰ ثانیه. درست ۱+، غلط ۲−، پس حدس زدن ضرر دارد. بهترین: ${nf(best('speed'))}</small></div></button>
     <button class="gcard" id="mt"><span class="gic">🃏</span><div><b>جفت‌ها</b><small>کارت‌های رو‌به‌پایین؛ هر کلمه را با معنی‌اش جفت کن.</small></div></button>
@@ -778,6 +856,7 @@ function renderGames() {
   </div>${nav()}`;
   bindNav();
   document.getElementById('lvl').onclick = levelIntro;
+  document.getElementById('place').onclick = placementIntro;
   document.getElementById('spd').onclick = speedGame;
   document.getElementById('mt').onclick = matchGame;
   document.getElementById('dc').onclick = dictGame;
@@ -812,6 +891,7 @@ function renderRules() {
       <li><b>رکورد روزانه</b> یعنی رسیدن به هدف روزانه. هر ۷ روز پشت سر هم یک «یخ رکورد» می‌گیری (حداکثر ۲) که یک روز جاافتاده را می‌پوشاند.</li>
       <li><b>حالت بازگشت:</b> اگر ۲ روز یا بیشتر نبودی، تنبیه نمی‌شوی. ۲ روز هدف نصف است و مرورها سقف ۳۰ دارند تا راحت برگردی.</li>
     </ol>
+    <button class="primary wide" id="placement">🎯 آزمون جایابی و شروع از سطح خودم</button>
     <h2>⚙️ برنامه‌ی من</h2>
     <form id="sf" class="setup">
       <label>ساعت قرار روزانه<input type="time" name="time" value="${p.time}"></label>
@@ -827,6 +907,7 @@ function renderRules() {
     <button class="link danger" id="reset">پاک کردن همه‌چیز و شروع از اول</button>
   </div>${nav()}`;
   bindNav();
+  document.getElementById('placement').onclick = placementIntro;
   document.getElementById('sf').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); Object.assign(S.setup, { time: f.get('time'), cue: f.get('cue'), pace: f.get('pace'), target: +f.get('target'), why: f.get('why') }); save(); toast('ذخیره شد'); };
   document.getElementById('ics').onclick = downloadICS;
   document.getElementById('exp').onclick = () => download('english-backup-' + dayKey() + '.json', JSON.stringify(S), 'application/json');
@@ -864,7 +945,7 @@ function renderSetup() {
     e.preventDefault(); const f = new FormData(e.target);
     S.setup = { why: f.get('why').trim(), time: f.get('time'), cue: f.get('cue').trim(), pace: f.get('pace'), target: +f.get('target') };
     S.created = Date.now(); S.lastOpen = dayKey(); save(); go('home');
-    setTimeout(() => toast('اگر کمی انگلیسی بلدی، اول «محک سطح» را از بخش بازی‌ها امتحان کن.'), 800);
+    setTimeout(() => toast('اگر از قبل انگلیسی بلدی، از بخش «بازی و محک» آزمون جایابی را شروع کن تا درس‌های بلد را رد کنی.'), 800);
   };
 }
 
