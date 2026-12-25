@@ -1,0 +1,11 @@
+{
+  "name": "مربی انگلیسی",
+  "short_name": "انگلیسی",
+  "start_url": "./",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "fa",
+  "background_color": "#f6f3ec",
+  "theme_color": "#2f5d50",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
