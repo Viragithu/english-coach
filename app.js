@@ -572,7 +572,7 @@ function speedGame() {
     if (over) return; over = true; clearTimer(); ACTIVE = null; document.onkeydown = null;
     const voided = reason === "left";
     if (!voided) { S.games.speed.push({ t: Date.now(), score, acc: n ? ok / n : 0 }); save(); }
-    $app().innerHTML = `<div class="page center"><div class="huge">⚡</div><h2>${voided ? 'بازی باطل شد' : 'امتیاز: ' + nf(score)}</h2>
+    $app().innerHTML = `<div class="page center"><div class="huge">⚡</div><h2>${voided ? 'بازی باطل شد' : 'امتیاز: <bdi dir="ltr">' + nf(score) + '</bdi>'}</h2>
       ${voided ? '<p>از صفحه بیرون رفتی.</p>' : `<p>دقت: ${pct(n ? ok / n : 0)} از ${nf(n)} کارت · بهترین: ${nf(best('speed'))}</p>`}
       <button class="primary wide" id="again">دوباره</button><button class="ghost wide" id="back">بازی‌ها</button></div>`;
     document.getElementById('again').onclick = speedGame; document.getElementById('back').onclick = () => go('games');
@@ -593,11 +593,11 @@ function speedGame() {
     setTimeout(() => { if (!over) el.className = 'qcard speed'; }, 200);
     next();
   };
-  $app().innerHTML = `<div class="qwrap"><div class="shead"><span>⚡ سرعت</span><span>امتیاز: <b id="sc">۰</b></span></div>
+  $app().innerHTML = `<div class="qwrap"><div class="shead"><span>⚡ سرعت</span><span>امتیاز: <b><bdi id="sc" dir="ltr">۰</bdi></b></span></div>
     <div class="tbar"><i id="tfill"></i></div>${base ? '<div class="hint center">هنوز کلمه‌ی زیادی یاد نگرفته‌ای؛ با کلمه‌های پایه بازی می‌کنی.</div>' : ''}
     <div class="qcard speed" id="sw"></div>
     <div class="choices two"><button class="choice yes" id="y">✓ درست</button><button class="choice no" id="n">✗ غلط</button></div>
-    <p class="hint center">درست: ۱+ · غلط: ۲− · کیبورد: ← درست، → غلط</p></div>`;
+    <p class="hint center">درست: <bdi dir="ltr">+۱</bdi> · غلط: <bdi dir="ltr">−۲</bdi>${matchMedia('(hover: hover)').matches ? ' · کیبورد: ← درست، → غلط' : ''}</p></div>`;
   document.getElementById('y').onclick = () => answer(true); document.getElementById('n').onclick = () => answer(false);
   document.onkeydown = e => { if (e.key === 'ArrowLeft') answer(true); if (e.key === 'ArrowRight') answer(false); };
   next();
