@@ -16,7 +16,7 @@ function dayKey(t = Date.now()) { const d = new Date(t); return d.getFullYear() 
 function keyDate(k) { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); }
 function addDays(k, n) { const d = keyDate(k); d.setDate(d.getDate() + n); return dayKey(d.getTime()); }
 function daysBetween(a, b) { return Math.round((keyDate(b) - keyDate(a)) / DAY); }
-function fmtWait(ms) { const h = Math.floor(ms / HOUR), m = Math.ceil((ms % HOUR) / 6e4); return h ? `${nf(h)} ساعت و ${nf(m)} دقیقه` : `${nf(m)} دقیقه`; }
+function fmtWait(ms) { const t = Math.max(1, Math.ceil(ms / 6e4)), h = Math.floor(t / 60), m = t % 60; return h ? `${nf(h)} ساعت و ${nf(m)} دقیقه` : `${nf(m)} دقیقه`; }
 const WEEKDAYS = ['یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه', 'شنبه'];
 
 function lev(a, b) {
@@ -50,8 +50,32 @@ function fresh() {
   return { v: 1, setup: null, cards: {}, log: {}, unitPass: {}, unitFail: {}, levelTests: [],
     games: { speed: [], match: [], dict: [] }, freezes: 0, bestStreak: 0, lastOpen: null, comeback: 0, mnem: {}, achieved: {} };
 }
-function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) return Object.assign(fresh(), s); } catch (e) {} return fresh(); }
-let S = load();
+// ادغام امن: فیلدهای جاافتاده یا خراب از حالت تازه پر می‌شوند (برای فایل پشتیبان ناقص)
+function normalize(s) {
+  if (!s || typeof s !== 'object' || s.v !== 1) return null;
+  const f = fresh(), out = Object.assign({}, f, s);
+  for (const k of Object.keys(f)) {
+    const d = f[k];
+    if (Array.isArray(d)) { if (!Array.isArray(s[k])) out[k] = d; }
+    else if (d && typeof d === 'object') out[k] = Object.assign({}, d, (s[k] && typeof s[k] === 'object' && !Array.isArray(s[k])) ? s[k] : {});
+  }
+  for (const g of Object.keys(f.games)) if (!Array.isArray(out.games[g])) out.games[g] = [];
+  if (out.setup && (typeof out.setup !== 'object' || typeof out.setup.time !== 'string' || !/^\d\d?:\d\d$/.test(out.setup.time))) out.setup = null;
+  if (out.setup) out.setup = Object.assign({ why: '', cue: '', pace: 'slow', target: 20 }, out.setup);
+  return migrate(out);
+}
+// مسیر جدید (۱۴۰۵/۱۰): درس‌های گفت‌وگوی آغازین قبل از الفبا اضافه شد.
+// کسی که الفبا را در نسخه‌ی قبلی کامل کرده بود به درس اول برنمی‌گردد؛
+// کارت‌های تازه‌ی آن درس‌ها کم‌کم به‌عنوان کارت جدید برایش می‌آیند.
+function migrate(st) {
+  if (st.path === 2) return st;
+  const alphabetDone = ['u1_1', 'u1_2', 'u1_3', 'u1_4', 'u1_5'].every(id => st.unitPass[id]);
+  if (alphabetDone) for (const u of UNITS) if (u.id.startsWith('f0_') && !st.unitPass[u.id]) st.unitPass[u.id] = { t: Date.now(), score: 1, migrated: true };
+  st.path = 2;
+  return st;
+}
+function load() { try { const s = normalize(JSON.parse(localStorage.getItem(KEY))); if (s) return s; } catch (e) {} return Object.assign(fresh(), { path: 2 }); }
+let S = load(); if (S.setup) localStorage.setItem(KEY, JSON.stringify(S));
 function save() { localStorage.setItem(KEY, JSON.stringify(S)); }
 const startEase = () => (S.setup && S.setup.pace === 'slow') ? 2.1 : 2.4;
 function cs(id) { return S.cards[id] || (S.cards[id] = { state: 'new', due: 0, ivl: 0, ease: startEase(), reps: 0, lapses: 0, intro: 0 }); }
@@ -79,7 +103,8 @@ function rollover() {
   // چند روز پشت سر هم هدف انجام نشده؟
   let miss = 0, d = addDays(today, -1);
   const start = dayKey(S.created || Date.now());
-  while (miss < 365 && daysBetween(start, d) >= 0) { const L = S.log[d]; if (L && (L.met || L.frozen)) break; miss++; d = addDays(d, -1); }
+  const opened = S.lastOpen; // فقط روزهای بعد از آخرین باز کردن برنامه غیبت حساب می‌شوند
+  while (miss < 365 && daysBetween(start, d) >= 0 && daysBetween(opened, d) > 0) { const L = S.log[d]; if (L && (L.met || L.frozen || L.ans > 0)) break; miss++; d = addDays(d, -1); }
   if (miss >= 2) { S.comeback = 2; S.comebackNote = miss; }
   if (usedFreeze) S.freezeNote = usedFreeze;
   S.lastOpen = today; save();
@@ -126,7 +151,12 @@ function newReason() {
 
 const dueCards = () => Object.keys(S.cards).filter(id => CARDS[id] && S.cards[id].state !== 'new' && S.cards[id].due <= Date.now()).sort((a, b) => S.cards[a].due - S.cards[b].due);
 const currentUnit = () => UNITS.find(u => !S.unitPass[u.id]);
-const newCandidates = () => { const u = currentUnit(); return u ? u.cards.filter(c => stateOf(c.id) === 'new') : []; };
+const newCandidates = () => {
+  const mig = UNITS.filter(u => S.unitPass[u.id] && S.unitPass[u.id].migrated).flatMap(u => u.cards.filter(c => stateOf(c.id) === 'new'));
+  if (mig.length) return mig;
+  const u = currentUnit(); return u ? u.cards.filter(c => stateOf(c.id) === 'new') : [];
+};
+const alphabetPassed = () => { const a = STAGES.find(st => st.id === 's1'); return !a || a.units.every(u => S.unitPass[u.id]); };
 const learnedWords = () => VOCAB_CARDS.filter(c => stateOf(c.id) === 'review').length;
 const learnedCards = () => Object.keys(S.cards).filter(id => CARDS[id] && S.cards[id].state === 'review').length;
 const strongCards = () => Object.keys(S.cards).filter(id => CARDS[id] && S.cards[id].state === 'review' && S.cards[id].ivl >= 21).length;
@@ -210,7 +240,7 @@ function buildQ(type, card, opt = {}) {
     q.prompt = `<div class="big">${esc(card.fa)}</div><div class="hint">انگلیسی‌اش را تایپ کن.</div>`;
   } else if (type === 'cloze') {
     q.mc = false; q.answer = card.en;
-    const re = new RegExp('\\b' + card.en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
+    const re = new RegExp('(?<![A-Za-z])' + card.en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z])', 'i');
     q.prompt = `<div class="sent en">${esc(card.ex).replace(re, '<span class="gap">_____</span>')}</div><div class="hint">${esc(card.exFa)}</div><div class="hint">کلمه‌ی جاافتاده را تایپ کن.</div>`;
   } else if (type === 'dict') {
     q.mc = false; q.answer = card.en; q.speak = card.en; q.audioOnly = true;
@@ -246,6 +276,8 @@ function chooseType(card, item) {
   // تا وقتی الفبا درس داده نشده، از زبان‌آموز صفر تایپ انگلیسی نخواه.
   if (!canTypeEnglish(card)) return one(['enfa', 'audioEn']);
   if (item.wrong) return 'faType';
+  // جمله‌ی کامل جای خالی ندارد: برای عبارت‌ها پرکردن جای خالی معنی ندارد
+  if (card.kind === 'chunk') return item.isNew ? (item.tries === 0 ? 'enfa' : 'audioEn') : one(['faType', 'audioEn', 'faType']);
   if (item.isNew) return item.tries === 0 ? 'enfa' : 'audioEn';
   if (c.lapses > 0 && c.reps < 3) return 'faType';
   if (c.reps <= 1) return one(['audioEn', 'faType']);
@@ -485,6 +517,12 @@ function placementIntro() {
     $app().innerHTML = `<div class="page center"><h2>🎯 همه‌ی واحدها قبلاً رد شده‌اند</h2><p>برای مرور دوباره از تمرین روزانه استفاده کن.</p><button class="primary wide" id="home">خانه</button></div>`;
     document.getElementById('home').onclick = () => go('home'); return;
   }
+  const fail = S.unitFail[first.id], failT = fail && (fail.t || fail);
+  const failWait = typeof failT === 'number' ? failT + 12 * HOUR - Date.now() : 0;
+  if (failWait > 0 || first.cards.some(c => stateOf(c.id) !== 'new')) {
+    $app().innerHTML = `<div class="page center"><div class="huge">📝</div><h2>این واحد را داری یاد می‌گیری</h2><p>جایابی فقط برای رد کردن واحدهایی است که هنوز شروع نکرده‌ای. برای «${esc(first.title)}» از آزمون واحد در صفحه‌ی خانه استفاده کن${failWait > 0 ? ` (${fmtWait(failWait)} دیگر باز می‌شود)` : ''}.</p><button class="primary wide" id="home">خانه</button></div>`;
+    document.getElementById('home').onclick = () => go('home'); return;
+  }
   $app().innerHTML = `<div class="page"><button class="ghost sm" id="back">→ برگشت</button><h2>🎯 آزمون جایابی</h2>
     <p>از اولین واحدی که هنوز قبول نشده‌ای شروع می‌کنیم. در هر واحد چند سؤال می‌آید؛ برای رد کردنش باید حداقل ۸۵٪ درست جواب بدهی. آزمون در اولین واحدی که نیاز به تمرین دارد متوقف می‌شود.</p>
     <ul class="rules"><li>مرورهای قبلی پاک نمی‌شوند.</li><li>واحدهای قبول‌شده به‌عنوان کارت‌های مرور با فاصله‌ی طولانی ثبت می‌شوند.</li><li>اگر از صفحه بیرون بروی یا وقت سؤال تمام شود، آن سؤال غلط حساب می‌شود.</li></ul>
@@ -532,7 +570,7 @@ function placementUnitResult() {
   wrongIds.forEach(id => { const c = cs(id); c.due = Date.now(); c.ivl = 1; });
   save();
   $app().innerHTML = `<div class="page center"><div class="huge">📍</div><h2>از این واحد شروع می‌کنیم</h2>
-    <p class="big">${esc(u.title)} · ${pct(score)}</p><p>واحدهای قبلی به‌عنوان مرورهای سبک ثبت شدند. این واحد و واحدهای بعدی را با درس و مرور معمولی یاد می‌گیری.</p>
+    <p class="big">${esc(u.title)} · ${pct(score)}</p><p>${PLACE.ui > 0 ? 'واحدهای قبلی به‌عنوان مرورهای سبک ثبت شدند. ' : ''}این واحد و واحدهای بعدی را با درس و مرور معمولی یاد می‌گیری.</p>
     <button class="primary wide" id="home">رفتن به درس‌ها</button></div>`;
   PLACE = null; document.getElementById('home').onclick = () => go('home');
 }
@@ -595,7 +633,7 @@ function levelQ() {
     const others = pick(cur.bank.words.filter(x => x[0] !== en), 3);
     q = { mc: true, speak: en, prompt: `<div class="big en">${esc(en)}</div><div class="hint">معنی؟</div>`, choices: shuffle([[en, fa], ...others]).map(x => ({ label: x[1], correct: x[0] === en })) };
   } else q = { mc: false, answer: en, prompt: `<div class="big">${esc(fa)}</div><div class="hint">${it.kind === 'recheck' ? 'چک دوباره: ' : ''}انگلیسی‌اش را تایپ کن.</div>` };
-  const done = cur.items.length + (cur.recheck ? 0 : 1);
+  const done = cur.items.length + (cur.recheck || !cur.mcOk.length ? 0 : 1);
   renderQ(q, { lenient: true, seconds: q.mc ? 10 : 25,
     head: `<div class="shead"><span>محک سطح · ${esc(cur.bank.label)}</span><span>${nf(cur.i + 1)}/${nf(done)}</span></div>`,
     onAnswer: r => {
@@ -719,6 +757,10 @@ function matchGame() {
 
 // بازی ۳: دیکته‌ی شنیداری
 function dictGame() {
+  if (!alphabetPassed()) {
+    $app().innerHTML = `<div class="page center"><div class="huge">🔒</div><h2>دیکته بعد از الفبا باز می‌شود</h2><p>در دیکته باید انگلیسی تایپ کنی. اول درس‌های الفبا و صداها را رد کن.</p><button class="primary wide" id="back">بازی‌ها</button></div>`;
+    document.getElementById('back').onclick = () => go('games'); return;
+  }
   const { pool, base } = gamePool(10);
   const words = pick(pool, 10); let i = 0, ok = 0;
   const step = () => {
@@ -900,6 +942,7 @@ function renderRules() {
       <label>هدف روزانه (تعداد جواب)<select name="target">${Object.entries(TARGETS).map(([k, v]) => `<option value="${k}" ${+p.target === +k ? 'selected' : ''}>${nf(k)}: ${v}</option>`).join('')}</select></label>
       <label>دلیل من<input name="why" value="${esc(p.why)}"></label>
       <button class="primary">ذخیره</button></form>
+    <button class="ghost wide" id="chpass">🔑 تغییر رمز ورود</button>
     <button class="ghost wide" id="ics">📅 یادآور روزانه در تقویم گوشی (فایل ics.)</button>
     <button class="ghost wide" id="exp">💾 پشتیبان‌گیری از پیشرفت</button>
     <label class="ghost wide filebtn">📂 بازگردانی از پشتیبان<input type="file" id="imp" accept=".json" hidden></label>
@@ -909,10 +952,11 @@ function renderRules() {
   bindNav();
   document.getElementById('placement').onclick = placementIntro;
   document.getElementById('sf').onsubmit = e => { e.preventDefault(); const f = new FormData(e.target); Object.assign(S.setup, { time: f.get('time'), cue: f.get('cue'), pace: f.get('pace'), target: +f.get('target'), why: f.get('why') }); save(); toast('ذخیره شد'); };
+  document.getElementById('chpass').onclick = () => hasCrypto ? lockScreen('change') : toast('تغییر رمز فقط روی نسخه‌ی آنلاین (https) ممکن است.');
   document.getElementById('ics').onclick = downloadICS;
   document.getElementById('exp').onclick = () => download('english-backup-' + dayKey() + '.json', JSON.stringify(S), 'application/json');
-  document.getElementById('imp').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(async t => { try { const s = JSON.parse(t); if (s.v !== 1) throw 0; if (!(await ask('پیشرفت فعلی با فایل پشتیبان جایگزین شود؟'))) return; S = Object.assign(fresh(), s); save(); go('home'); toast('بازگردانی شد'); } catch (er) { toast('فایل معتبر نیست.'); } }); };
-  document.getElementById('reset').onclick = async () => { if (await ask('همه‌ی پیشرفت پاک شود؟') && await ask('مطمئنی؟ این کار برگشت ندارد.', 'پاک کن', 'نه')) { localStorage.removeItem(KEY); S = fresh(); go('home'); } };
+  document.getElementById('imp').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(async t => { let s = null; try { s = normalize(JSON.parse(t)); } catch (er) {} if (!s || !s.setup) return toast('فایل معتبر نیست.'); if (!(await ask('پیشرفت فعلی با فایل پشتیبان جایگزین شود؟'))) return; S = s; save(); go('home'); toast('بازگردانی شد'); }); };
+  document.getElementById('reset').onclick = async () => { if (await ask('همه‌ی پیشرفت پاک شود؟') && await ask('مطمئنی؟ این کار برگشت ندارد.', 'پاک کن', 'نه')) { localStorage.removeItem(KEY); localStorage.removeItem(LOCK_KEY); S = fresh(); VIEW = 'home'; if (hasCrypto) lockScreen('new', render); else go('home'); } };
 }
 
 function download(name, text, type) {
@@ -949,5 +993,85 @@ function renderSetup() {
   };
 }
 
+// ---------- رمز ورود (قفل روی همین دستگاه) ----------
+const LOCK_KEY = 'englishCoach.lock', RELOCK_MS = 3 * 6e4;
+const hasCrypto = !!(window.crypto && crypto.subtle);
+function lockRec() { try { return JSON.parse(localStorage.getItem(LOCK_KEY)); } catch (e) { return null; } }
+const b64 = u8 => btoa(String.fromCharCode(...u8));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function hashPass(pass, salt, iter) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
+  return b64(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, k, 256)));
+}
+async function setPass(pass) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iter = 150000;
+  const rec = { salt: b64(salt), iter, hash: await hashPass(pass, salt, iter), fails: 0, until: 0 };
+  localStorage.setItem(LOCK_KEY, JSON.stringify(rec));
+}
+async function checkPass(pass) { const r = lockRec(); return !!r && (await hashPass(pass, unb64(r.salt), r.iter)) === r.hash; }
+const toEnDigits = s => String(s).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+
+let LOCKED = false, HIDDEN_AT = 0, BOOTED = false;
+function lockScreen(mode, done) {
+  // mode: 'new' (اولین بار) | 'open' (ورود) | 'change' (تغییر رمز)
+  LOCKED = mode !== 'change';
+  document.querySelector('.lock')?.remove();
+  if (LOCKED) $app().style.visibility = 'hidden';
+  const w = document.createElement('div'); w.className = 'lock';
+  const field = (n, ph) => `<input type="password" name="${n}" inputmode="text" autocomplete="${n === 'p' && mode === 'open' ? 'current-password' : 'new-password'}" placeholder="${ph}" required>`;
+  const body = {
+    new: `<h2>🔒 یک رمز ورود بگذار</h2><p class="hint">از این به بعد برنامه بدون این رمز باز نمی‌شود. حداقل ۴ حرف یا عدد. رمز قابل بازیابی نیست؛ اگر فراموشش کنی باید پیشرفت را پاک کنی و از فایل پشتیبان برگردانی.</p>${field('n', 'رمز تازه')}${field('r', 'تکرار رمز')}<button class="primary wide">ذخیره‌ی رمز</button>`,
+    open: `<h2>🔒 مربی انگلیسی</h2><p class="hint">رمز ورود را بزن.</p>${field('p', 'رمز')}<button class="primary wide">ورود</button><button type="button" class="link" data-forgot>رمز را فراموش کردم</button>`,
+    change: `<h2>🔑 تغییر رمز</h2>${field('p', 'رمز فعلی')}${field('n', 'رمز تازه')}${field('r', 'تکرار رمز تازه')}<button class="primary wide">ذخیره</button><button type="button" class="ghost wide" data-cancel>انصراف</button>`,
+  }[mode];
+  w.innerHTML = `<form class="lbox setup" autocomplete="on">${body}<div class="lerr" aria-live="polite"></div></form>`;
+  document.body.appendChild(w);
+  const f = w.querySelector('form'), err = w.querySelector('.lerr'), btn = f.querySelector('.primary');
+  const say = m => { err.textContent = m; };
+  setTimeout(() => f.querySelector('input')?.focus(), 50);
+  const finish = () => { w.remove(); LOCKED = false; $app().style.visibility = ''; done && done(); };
+  const cancel = w.querySelector('[data-cancel]'); if (cancel) cancel.onclick = () => { w.remove(); };
+  const forgot = w.querySelector('[data-forgot]');
+  if (forgot) forgot.onclick = async () => {
+    if (!(await ask('بدون رمز فقط یک راه هست: همه‌ی پیشرفت روی این گوشی پاک شود. بعد رمز تازه می‌گذاری و اگر فایل پشتیبان داری، از بخش قوانین برش می‌گردانی. پاک شود؟', 'ادامه', 'نه'))) return;
+    if (!(await ask('مطمئنی؟ پیشرفت بدون فایل پشتیبان برنمی‌گردد.', 'پاک کن', 'نه'))) return;
+    localStorage.removeItem(KEY); localStorage.removeItem(LOCK_KEY); S = fresh(); VIEW = 'home';
+    lockScreen('new', done);
+  };
+  f.onsubmit = async e => {
+    e.preventDefault(); if (btn.disabled) return;
+    const v = n => toEnDigits((f.elements[n] || {}).value || '');
+    btn.disabled = true;
+    try {
+      if (mode === 'open' || mode === 'change') {
+        const r = lockRec(), now = Date.now();
+        if (r && r.until > now) { say(`چند بار اشتباه زدی. ${nf(Math.ceil((r.until - now) / 1000))} ثانیه صبر کن.`); return; }
+        if (!(await checkPass(v('p')))) {
+          if (r) { r.fails = (r.fails || 0) + 1; if (r.fails >= 5) r.until = now + 30e3 * Math.pow(2, r.fails - 5); localStorage.setItem(LOCK_KEY, JSON.stringify(r)); }
+          f.elements.p.value = ''; f.elements.p.focus();
+          say(r && r.fails >= 5 ? `رمز اشتباه است. ${nf(Math.ceil((r.until - now) / 1000))} ثانیه صبر کن.` : 'رمز اشتباه است.'); return;
+        }
+        if (r) { r.fails = 0; r.until = 0; localStorage.setItem(LOCK_KEY, JSON.stringify(r)); }
+        if (mode === 'open') return finish();
+      }
+      const n = v('n');
+      if (n.length < 4) { say('رمز باید حداقل ۴ حرف یا عدد باشد.'); return; }
+      if (n !== v('r')) { say('رمز و تکرارش یکی نیستند.'); f.elements.r.value = ''; return; }
+      await setPass(n);
+      if (mode === 'change') { w.remove(); toast('رمز عوض شد'); } else finish();
+    } finally { btn.disabled = false; }
+  };
+}
+function bootLock() {
+  const start = () => { if (!BOOTED) { BOOTED = true; } render(); };
+  if (!hasCrypto) return start(); // بدون https رمزنگاری در دسترس نیست؛ برنامه قفل نمی‌شود
+  lockScreen(lockRec() ? 'open' : 'new', start);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!hasCrypto || !BOOTED) return;
+  if (document.hidden) { HIDDEN_AT = Date.now(); return; }
+  if (!LOCKED && lockRec() && HIDDEN_AT && Date.now() - HIDDEN_AT >= RELOCK_MS) lockScreen('open', null);
+});
+
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
-render();
+bootLock();

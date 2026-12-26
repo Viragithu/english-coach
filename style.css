@@ -149,3 +149,8 @@ input:focus, select:focus { outline: 2px solid var(--pri2); border-color: transp
 .mbox { background: var(--card); border-radius: var(--r); padding: 18px; max-width: 360px; width: 100%; text-align: center; }
 .mbtns { display: flex; gap: 10px; justify-content: center; }
 .mbtns button { flex: 1; }
+.lock { position: fixed; inset: 0; background: var(--bg); z-index: 40; display: grid; place-items: center; padding: 20px; overflow-y: auto; }
+.lock .lbox { width: 100%; max-width: 380px; text-align: center; }
+.lock input { text-align: center; font-size: 1.15rem; direction: ltr; }
+.lock .lerr { color: var(--bad); min-height: 1.6em; font-size: .95rem; }
+.modal { z-index: 50; }
