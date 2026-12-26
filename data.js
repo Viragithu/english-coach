@@ -194,7 +194,7 @@ const starterStages = [{ id: 's0', title: 'سطح آغازین: گفت‌وگو�
     ...l.chunks.map((x, j) => ({ id: `C_f0_${i + 1}_${j + 1}`, type: 'word', kind: 'chunk', en: x[0], fa: x[1], ex: x[0], exFa: x[1] })),
     ...l.words.map(w => {
       const base = BASE_WORDS.get(w[0]);
-      return base ? { ...wordCard(base), ex: w[2], exFa: w[3] } : wordCard(w);
+      return base ? { ...wordCard(base), fa: w[1], ex: w[2], exFa: w[3] } : wordCard(w); // معنی همان درس، شناسه‌ی قبلی
     }),
   ],
 })) }];

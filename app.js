@@ -60,6 +60,11 @@ function normalize(s) {
     else if (d && typeof d === 'object') out[k] = Object.assign({}, d, (s[k] && typeof s[k] === 'object' && !Array.isArray(s[k])) ? s[k] : {});
   }
   for (const g of Object.keys(f.games)) if (!Array.isArray(out.games[g])) out.games[g] = [];
+  // کارت‌هایی که نسخه‌ی قبلی با جایابی ثبت کرده بود و هنوز مرور واقعی نشده‌اند
+  for (const [id, c] of Object.entries(out.cards)) {
+    const card = typeof CARDS !== 'undefined' && CARDS[id], up = card && out.unitPass[card.unit];
+    if (c && up && up.placed && !('placed' in c) && c.state === 'review' && c.ivl === 30 && c.reps === 3 && !c.lapses && c.intro && Math.abs(c.intro - up.t) < 6e4) c.placed = true;
+  }
   if (out.setup && (typeof out.setup !== 'object' || typeof out.setup.time !== 'string' || !/^\d\d?:\d\d$/.test(out.setup.time))) out.setup = null;
   if (out.setup) out.setup = Object.assign({ why: '', cue: '', pace: 'slow', target: 20 }, out.setup);
   return migrate(out);
@@ -159,7 +164,7 @@ const newCandidates = () => {
 const alphabetPassed = () => { const a = STAGES.find(st => st.id === 's1'); return !a || a.units.every(u => S.unitPass[u.id]); };
 const learnedWords = () => VOCAB_CARDS.filter(c => stateOf(c.id) === 'review').length;
 const learnedCards = () => Object.keys(S.cards).filter(id => CARDS[id] && S.cards[id].state === 'review').length;
-const strongCards = () => Object.keys(S.cards).filter(id => CARDS[id] && S.cards[id].state === 'review' && S.cards[id].ivl >= 21).length;
+const strongCards = () => Object.keys(S.cards).filter(id => CARDS[id] && S.cards[id].state === 'review' && S.cards[id].ivl >= 21 && !S.cards[id].placed).length;
 const introducedWords = () => VOCAB_CARDS.filter(c => stateOf(c.id) !== 'new');
 
 function unitTestStatus(u) {
@@ -421,6 +426,7 @@ function reinsert(item) { const pos = Math.min(SES.queue.length, 3 + Math.floor(
 
 function finishCard(item, hard) {
   const c = cs(item.id);
+  delete c.placed; // اولین مرور واقعی: از این به بعد در شمارش «محکم» حساب می‌شود
   if (c.state === 'learning' || c.state === 'new') { c.state = 'review'; c.reps = 1; c.ivl = 1; if (item.isNew) SES.newLearned++; }
   else if (item.wrong) { c.lapses++; c.ease = Math.max(1.3, c.ease - 0.2); c.ivl = 1; c.reps = 1; }
   else if (hard) { c.ivl = Math.max(1, Math.round(c.ivl * 1.2)); c.ease = Math.max(1.3, c.ease - 0.15); c.reps++; }
@@ -560,7 +566,7 @@ function placementUnitResult() {
     // کارت‌های آزموده‌نشده هم در این واحد از سهم کارت جدید بیرون می‌آیند؛ مرورشان دیرتر می‌رسد.
     for (const card of u.cards) {
       const c = cs(card.id);
-      if (c.state === 'new') Object.assign(c, { state: 'review', due: now + 30 * DAY, ivl: 30, ease: Math.max(c.ease || 2.4, 2.4), reps: 3, lapses: 0, intro: now });
+      if (c.state === 'new') Object.assign(c, { state: 'review', due: now + 30 * DAY, ivl: 30, ease: Math.max(c.ease || 2.4, 2.4), reps: 3, lapses: 0, intro: now, placed: true });
     }
     save(); PLACE.ui++;
     if (PLACE.ui < PLACE.units.length) return placementUnit();
@@ -596,7 +602,7 @@ function levelIntro() {
     <p>این آزمون تعداد کلمه‌هایی را که واقعاً بلدی تخمین می‌زند و از ساده به سخت می‌رود. طوری ساخته شده که نشود گولش زد:</p>
     <ul class="rules">
       <li><b>جریمه‌ی حدس:</b> هر جواب غلط در سؤال چهارگزینه‌ای یک‌سوم جواب درست را کم می‌کند. پس حدس کورکورانه به‌طور میانگین هیچ امتیازی نمی‌آورد. «نمی‌دانم» جریمه ندارد.</li>
-      <li><b>سؤال تایپی:</b> بخشی از سؤال‌ها را باید از حفظ تایپ کنی و این‌ها را نمی‌شود حدس زد.</li>
+      <li><b>سؤال تایپی:</b> بخشی از سؤال‌ها را باید از حفظ تایپ کنی و این‌ها را نمی‌شود حدس زد. ${alphabetPassed() ? '' : 'تا الفبا را رد نکرده‌ای، به جای تایپ از روی معنی فارسی کلمه‌ی انگلیسی را انتخاب می‌کنی (با همان جریمه‌ی حدس).'}</li>
       <li><b>چک دوباره:</b> یکی از کلمه‌هایی که در چهارگزینه‌ای درست زدی، آخر همان دسته باید تایپ شود. اگر نتوانی، آن جواب «حدس» حساب و امتیازش برداشته می‌شود.</li>
       <li><b>زمان:</b> ۱۰ ثانیه برای چهارگزینه‌ای و ۲۵ ثانیه برای تایپ. جواب زیر ۰٫۶ ثانیه کلیک الکی حساب می‌شود.</li>
       <li><b>بیرون رفتن از صفحه</b> یعنی غلط. اگر سه بار تخلف ثبت شود، آزمون «نامعتبر» علامت می‌خورد.</li>
@@ -619,19 +625,24 @@ function levelBand() {
   const bank = LEVEL_BANK[LT.b];
   const words = pick(bank.words, 9);
   const mc = words.slice(0, 6), typ = words.slice(6, 9);
-  const items = shuffle([...mc.map(w => ({ w, kind: 'mc' })), ...typ.map(w => ({ w, kind: 'type' }))]);
-  LT.cur = { bank, items, i: 0, mcOk: [], mcBad: 0, typOk: 0, recheck: null };
+  const noType = !alphabetPassed(); LT.noType = noType;
+  const items = shuffle([...mc.map(w => ({ w, kind: 'mc' })), ...typ.map(w => ({ w, kind: noType ? 'rev' : 'type' }))]);
+  LT.cur = { bank, items, i: 0, mcOk: [], mcBad: 0, typOk: 0, revBad: 0, recheck: null };
   levelQ();
 }
 function levelQ() {
   const cur = LT.cur;
-  if (cur.i === cur.items.length && !cur.recheck && cur.mcOk.length) { cur.recheck = one(cur.mcOk); cur.items.push({ w: cur.recheck, kind: 'recheck' }); }
+  if (cur.i === cur.items.length && !cur.recheck && cur.mcOk.length) { cur.recheck = one(cur.mcOk); cur.items.push({ w: cur.recheck, kind: 'recheck', rev: !!LT.noType }); }
   if (cur.i >= cur.items.length) return levelBandEnd();
   const it = cur.items[cur.i], [en, fa] = it.w;
   let q;
   if (it.kind === 'mc') {
     const others = pick(cur.bank.words.filter(x => x[0] !== en), 3);
     q = { mc: true, speak: en, prompt: `<div class="big en">${esc(en)}</div><div class="hint">معنی؟</div>`, choices: shuffle([[en, fa], ...others]).map(x => ({ label: x[1], correct: x[0] === en })) };
+  } else if (it.kind === 'rev' || it.rev) {
+    // قبل از الفبا تایپ نمی‌خواهیم: معنی فارسی را می‌بینی و کلمه‌ی انگلیسی را انتخاب می‌کنی
+    const others = pick(cur.bank.words.filter(x => x[0] !== en && x[1] !== fa), 3);
+    q = { mc: true, prompt: `<div class="big">${esc(fa)}</div><div class="hint">${it.kind === 'recheck' ? 'چک دوباره: ' : ''}انگلیسی‌اش کدام است؟</div>`, choices: shuffle([[en, fa], ...others]).map(x => ({ label: x[0], en: true, correct: x[0] === en })) };
   } else q = { mc: false, answer: en, prompt: `<div class="big">${esc(fa)}</div><div class="hint">${it.kind === 'recheck' ? 'چک دوباره: ' : ''}انگلیسی‌اش را تایپ کن.</div>` };
   const done = cur.items.length + (cur.recheck || !cur.mcOk.length ? 0 : 1);
   renderQ(q, { lenient: true, seconds: q.mc ? 10 : 25,
@@ -641,7 +652,7 @@ function levelQ() {
       let ok = r.correct;
       if (q.mc && ok && r.ms < 600) { ok = false; LT.flags.fast++; toast('خیلی سریع بود؛ کلیک الکی حساب شد.'); }
       if (it.kind === 'mc') { if (ok) cur.mcOk.push(it.w); else if (!r.idk) cur.mcBad++; }
-      else if (it.kind === 'type') { if (ok) cur.typOk++; }
+      else if (it.kind === 'type' || it.kind === 'rev') { if (ok) cur.typOk++; else if (it.kind === 'rev' && !r.idk) cur.revBad++; }
       else if (!ok) { cur.mcOk = cur.mcOk.filter(w => w !== it.w); LT.flags.guess++; }
       cur.i++; setTimeout(levelQ, q.mc ? 450 : 300);
     } });
@@ -649,7 +660,7 @@ function levelQ() {
 function levelBandEnd() {
   const c = LT.cur;
   const mcScore = Math.max(0, c.mcOk.length - c.mcBad / 3) / 6;
-  const frac = Math.min(1, Math.max(0, 0.5 * mcScore + 0.5 * c.typOk / 3));
+  const frac = Math.min(1, Math.max(0, 0.5 * mcScore + 0.5 * Math.max(0, c.typOk - c.revBad / 3) / 3));
   LT.bands.push({ band: c.bank.band, label: c.bank.label, frac, size: c.bank.size });
   LT.b++;
   if (LT.b < LEVEL_BANK.length && frac >= 0.2) return levelBand();
@@ -871,7 +882,7 @@ function renderHome() {
     </section>
     <section class="stats4">
       <div><b>${nf(learnedCards())}</b><span>کارت یاد گرفته</span></div>
-      <div><b>${nf(strongCards())}</b><span>کارت محکم</span></div>
+      <div><b>${nf(strongCards())}</b><span>کارت محکم${Object.values(S.cards).some(c => c.placed) ? ' (بدون جایابی)' : ''}</span></div>
       <div><b>${acc === null ? '—' : pct(acc)}</b><span>دقت مرور (۷ روز)</span></div>
       <div><b>${lastLvl ? levelLabel(lastLvl.vocab) : '—'}</b><span>${lastLvl ? 'تخمین واژه‌ها: ' + nf(lastLvl.vocab) : 'محک واژگان نداده‌ای'}</span></div>
     </section>
