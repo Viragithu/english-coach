@@ -233,11 +233,52 @@ const LESSON_EXTRA = [
     gram: [['I go to work at eight.', 'من ساعت هشت سر کار می‌رم.', null, ['in']], ['I work today.', 'من امروز کار می‌کنم.', null, ['am']],
       ['You go to work at eight.', 'تو ساعت هشت سر کار می‌ری.', null, ['in']], ['I live in Tehran.', 'من تهران زندگی می‌کنم.', null, ['at']]] },
 ];
+// جمله‌های تمرین آزاد: کارت مرور نیستند و روی برنامه‌ی مرور اثری ندارند. قالب مثل gram.
+const PRACTICE_MORE = [
+  [['I am fine.', 'من خوبم.', 'am', ['are', 'is']], ['You are nice.', 'تو مهربونی.', 'are', ['am', 'is']],
+   ['I’m good today.', 'امروز خوبم.', 'I’m', ['You’re', 'I']], ['How are you today?', 'امروز حالت چطوره؟', 'are', ['am', 'is']],
+   ['You’re good.', 'تو خوبی.', 'You’re', ['I’m', 'You']], ['I am good too.', 'منم خوبم.', 'am', ['are', 'is']],
+   ['Hi! I am good.', 'سلام! من خوبم.', 'am', ['are', 'is']], ['I’m OK, thanks.', 'خوبم، ممنون.', 'I’m', ['I', 'You’re']],
+   ['You are fine.', 'تو خوبی.', 'are', ['am', 'is']], ['You are tired.', 'تو خسته‌ای.', 'are', ['am', 'is']],
+   ['I am tired.', 'من خسته‌ام.', 'am', ['are', 'is']], ['How are you? I’m good.', 'حالت چطوره؟ خوبم.', null, ['am']]],
+  [['My name is Reza.', 'اسم من رضاست.', 'My', ['I', 'Your']], ['Your name is nice.', 'اسمت قشنگه.', 'Your', ['You', 'My']],
+   ['Is your name Sara?', 'اسمت ساراست؟', 'your', ['you', 'my']], ['My friend is nice.', 'دوستم مهربونه.', 'My', ['I', 'Your']],
+   ['Your friend is Alex.', 'دوستت الکسه.', 'Your', ['You', 'My']], ['What’s my name?', 'اسم من چیه؟', 'my', ['I', 'your']],
+   ['My name is not Alex.', 'اسم من الکس نیست.', 'My', ['I', 'Your']], ['My teacher is nice.', 'معلمم مهربونه.', 'My', ['I', 'Your']],
+   ['Your teacher is Sara.', 'معلمت ساراست.', 'Your', ['You', 'My']], ['I’m Sara. My name is Sara.', 'من سارام. اسمم ساراست.', null, ['your']],
+   ['Nice to meet you, Reza.', 'از آشنایی باهات خوشحالم، رضا.', null, ['my']], ['What’s your name?', 'اسمت چیه؟', null, ['my']]],
+  [['Are you from Tehran?', 'اهل تهرانی؟', 'Are', ['You', 'Am']], ['Are you good?', 'خوبی؟', 'Are', ['You', 'Am']],
+   ['Where are you?', 'کجایی؟', 'are', ['you', 'am']], ['Are you from Shiraz?', 'اهل شیرازی؟', 'Are', ['You', 'Am']],
+   ['I’m from Shiraz.', 'من اهل شیرازم.', 'from', ['in', 'where']], ['I live in Shiraz.', 'من شیراز زندگی می‌کنم.', 'in', ['from', 'are']],
+   ['You live in Tehran.', 'تو تهران زندگی می‌کنی.', 'in', ['from', 'are']], ['Where are you from, Sara?', 'اهل کجایی، سارا؟', 'Where', ['What', 'Are']],
+   ['Are you Alex?', 'تو الکسی؟', 'Are', ['You', 'Am']], ['You are from Iran.', 'تو اهل ایرانی.', 'from', ['in', 'where']],
+   ['Are you from Canada?', 'اهل کانادایی؟', null, ['am']], ['Where are you from?', 'اهل کجایی؟', null, ['is']]],
+  [['I’d like a coffee.', 'یک قهوه می‌خوام.', 'a', ['an', 'some']], ['Could I get some water?', 'ممکنه یکم آب بهم بدین؟', 'some', ['a', 'an']],
+   ['An egg, please.', 'یک تخم‌مرغ، لطفاً.', 'An', ['A', 'Some']], ['I’d like an apple.', 'یک سیب می‌خوام.', 'an', ['a', 'some']],
+   ['Could I get a tea, please?', 'ممکنه یک چای بهم بدین، لطفاً؟', 'a', ['an', 'some']], ['Some water, please.', 'یکم آب، لطفاً.', 'Some', ['A', 'An']],
+   ['I’d like some milk.', 'یکم شیر می‌خوام.', 'some', ['a', 'an']], ['A coffee and some water, please.', 'یک قهوه و یکم آب، لطفاً.', 'some', ['a', 'an']],
+   ['Could I get an orange?', 'ممکنه یک پرتقال بهم بدین؟', 'an', ['a', 'some']], ['How much is a coffee?', 'یک قهوه چنده؟', 'a', ['an', 'some']],
+   ['How much is it?', 'قیمتش چنده؟', null, ['many']], ['I’d like an egg, please.', 'یک تخم‌مرغ می‌خوام، لطفاً.', null, ['a']]],
+  [['Can I help you?', 'می‌تونم کمکت کنم؟', 'Can', ['Am', 'I']], ['I can’t understand.', 'نمی‌تونم بفهمم.', 'can’t', ['can', 'am']],
+   ['You can help me.', 'تو می‌تونی کمکم کنی.', 'help', ['to help', 'helps']], ['Can you understand me?', 'می‌تونی منو بفهمی؟', 'Can', ['Are', 'You']],
+   ['I can go.', 'می‌تونم برم.', 'go', ['to go', 'goes']], ['Sorry, I can’t go.', 'ببخشید، نمی‌تونم برم.', 'can’t', ['can', 'am']],
+   ['Can you help me, please?', 'می‌تونی کمکم کنی، لطفاً؟', 'Can', ['Are', 'You']], ['I can speak English.', 'می‌تونم انگلیسی حرف بزنم.', 'speak', ['to speak', 'speaks']],
+   ['Can you speak English?', 'می‌تونی انگلیسی حرف بزنی؟', 'Can', ['Are', 'You']], ['I can’t speak English.', 'نمی‌تونم انگلیسی حرف بزنم.', 'can’t', ['can', 'am']],
+   ['You can go.', 'می‌تونی بری.', null, ['to']], ['I can help you.', 'می‌تونم کمکت کنم.', null, ['to']]],
+  [['I go to work at nine.', 'من ساعت نه سر کار می‌رم.', null, ['in']], ['You work today.', 'تو امروز کار می‌کنی.', null, ['are']],
+   ['I work in Tehran.', 'من تهران کار می‌کنم.', null, ['at']], ['I go to work today.', 'من امروز سر کار می‌رم.', null, ['am']],
+   ['I live in Shiraz.', 'من شیراز زندگی می‌کنم.', null, ['at']], ['You live in Tehran.', 'تو تهران زندگی می‌کنی.', null, ['are']],
+   ['I go home at six.', 'من ساعت شش می‌رم خونه.', null, ['to']], ['I work at eight.', 'من ساعت هشت کار می‌کنم.', null, ['in']],
+   ['We go to work at eight.', 'ما ساعت هشت سر کار می‌ریم.', null, ['in']], ['I go to school at seven.', 'من ساعت هفت مدرسه می‌رم.', null, ['in']],
+   ['I work in Tehran today.', 'من امروز تهران کار می‌کنم.', null, ['at']], ['What time do you go to work?', 'ساعت چند سر کار می‌ری؟', null, ['are']]],
+];
 STARTER_LESSONS.forEach((l, i) => Object.assign(l, LESSON_EXTRA[i] || {}));
+STARTER_LESSONS.forEach((l, i) => { l.more = PRACTICE_MORE[i] || []; });
 const STARTER_WORDS = new Set(STARTER_LESSONS.flatMap(l => l.words.map(w => w[0])));
 const BASE_WORDS = new Map(BANDS.flatMap(b => b.words).map(w => [w[0], w]));
 const starterStages = [{ id: 's0', title: 'سطح آغازین: گفت‌وگوی روزمره (Pre-A1)', units: STARTER_LESSONS.map((l, i) => ({
   id: 'f0_' + (i + 1), title: l.title, goal: l.goal, note: l.note, dialog: l.dialog, rule: l.rule,
+  practice: [...(l.gram || []), ...l.more].map((g, j) => ({ id: `P_f0_${i + 1}_${j + 1}`, type: 'gram', unit: 'f0_' + (i + 1), en: g[0], fa: g[1], gap: g[2], opts: g[3] || [] })),
   cards: [
     ...l.chunks.map((x, j) => ({ id: `C_f0_${i + 1}_${j + 1}`, type: 'word', kind: 'chunk', en: x[0], fa: x[1], ex: x[0], exFa: x[1] })),
     ...l.words.map(w => {

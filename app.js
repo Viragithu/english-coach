@@ -48,7 +48,7 @@ const LETTER_CARDS = Object.values(CARDS).filter(c => c.type === 'letter');
 // ---------- وضعیت ----------
 function fresh() {
   return { v: 1, setup: null, cards: {}, log: {}, unitPass: {}, unitFail: {}, levelTests: [],
-    games: { speed: [], match: [], dict: [] }, freezes: 0, bestStreak: 0, lastOpen: null, comeback: 0, mnem: {}, achieved: {}, seen: {} };
+    games: { speed: [], match: [], dict: [] }, freezes: 0, bestStreak: 0, lastOpen: null, comeback: 0, mnem: {}, achieved: {}, seen: {}, practice: {} };
 }
 // ادغام امن: فیلدهای جاافتاده یا خراب از حالت تازه پر می‌شوند (برای فایل پشتیبان ناقص)
 function normalize(s) {
@@ -504,11 +504,13 @@ function renderLesson() {
     ${u.goal ? `<div class="notice"><b>هدف درس:</b> ${esc(u.goal)}</div>` : ''}
     <section class="box"><div class="hint">گفت‌وگو</div>${dialogHtml(u)}<div class="audio"><button class="ghost" id="pall">🔊 پخش کل گفت‌وگو</button><button class="ghost" id="pslow">🐢 آهسته</button></div></section>
     <section class="box">${ruleBox(u)}</section>
+    ${u.practice && u.practice.length ? `<button class="primary wide" id="lprc">🔁 تمرین آزاد همین درس با جمله‌های دیگر</button>` : ''}
     <section class="box"><div class="hint">عبارت‌ها و کلمه‌ها</div>${words.map(c => `<div class="wrow"><button class="ghost sm" data-say="${esc(c.en)}">🔊</button><span class="en">${esc(c.en)}</span><span>${esc(c.fa)}</span></div>`).join('')}</section>
     ${u.note ? `<div class="tip"><b>نکته:</b> ${esc(u.note)}</div>` : ''}
   </div>${nav()}`;
   bindNav(); bindDialog(u);
   document.getElementById('back').onclick = () => go('home');
+  const lp = document.getElementById('lprc'); if (lp) lp.onclick = () => practiceRound(u);
   document.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { LESSON_ID = b.dataset.l; if ('speechSynthesis' in window) speechSynthesis.cancel(); renderLesson(); window.scrollTo(0, 0); });
 }
 
@@ -901,6 +903,67 @@ function dictGame() {
   step();
 }
 
+// ---------- تمرین آزاد: همان مبحث درس با جمله‌های دیگر، هر چند بار که بخواهی ----------
+// روی برنامه‌ی مرور، هدف روزانه و آزمون‌ها اثری ندارد؛ فقط تعدادش ثبت می‌شود.
+const practiceUnits = () => lessonUnits().filter(u => u.practice && u.practice.length);
+function practicePick() {
+  const list = practiceUnits(), cur = currentUnit(), n = S.practice[dayKey()] || 0;
+  if (!list.length) return go('games');
+  $app().innerHTML = `<div class="page"><button class="ghost sm" id="back">→ برگشت</button><h2>🔁 تمرین آزاد</h2>
+    <p class="hint">هر وقت وقت داشتی، مبحث یک درس را با جمله‌های دیگر تمرین کن. هر دور ۱۰ جمله است و هر چند بار بخواهی می‌توانی تکرار کنی. این تمرین روی برنامه‌ی مرور و آزمون‌ها اثری ندارد.</p>
+    ${n ? `<div class="notice">امروز ${nf(n)} جمله تمرین آزاد کرده‌ای. 👏</div>` : ''}
+    ${list.slice().reverse().map(u => `<button class="gcard" data-p="${u.id}"><span class="gic">${u === cur ? '⭐' : '📐'}</span><div><b>درس ${nf(UNITS.indexOf(u) + 1)}: ${esc(u.title)}</b><small>${u.rule ? esc(u.rule.title) : ''}${u === cur ? ' · درس فعلی' : ''}</small></div></button>`).join('')}
+  </div>${nav()}`;
+  bindNav();
+  document.getElementById('back').onclick = () => go('games');
+  document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => practiceRound(UNITS.find(x => x.id === b.dataset.p)));
+}
+function practiceRound(u) {
+  const qs = pick(u.practice, 10).map(card => ({ card, wrong: false }));
+  const total = qs.length; let i = 0, ok = 0;
+  const head = () => `<div class="shead"><button class="ghost sm" id="quit">✕ خروج</button><span class="sm">🔁 ${esc(u.title)}</span><span class="sm">${nf(Math.min(i + 1, qs.length))}/${nf(qs.length)}</span></div>`;
+  const bindQ = () => { const b = document.getElementById('quit'); if (b) b.onclick = () => { ACTIVE = null; clearTimer(); practicePick(); }; };
+  const step = () => {
+    if (i >= qs.length) return done();
+    const it = qs[i], c = it.card;
+    const type = it.wrong ? 'build' : one(c.gap ? ['gapPick', 'build', 'hearBuild', 'build'] : ['build', 'hearBuild', 'build']);
+    const q = buildQ(type, c);
+    renderQ(q, { head: head(), onAnswer: r => {
+      const k = dayKey(); S.practice[k] = (S.practice[k] || 0) + 1; save();
+      if (r.correct) { if (!it.wrong) ok++; flashOk(); i++; setTimeout(step, 450); return; }
+      if (!it.wrong) qs.push({ card: c, wrong: true }); // جمله‌ی غلط آخر دور دوباره می‌آید
+      fb(c, r);
+    } });
+    bindQ();
+  };
+  const fb = (c, r) => {
+    const why = r.left ? 'از صفحه بیرون رفتی.' : r.idk ? 'اشکالی ندارد؛ آخر همین دور دوباره می‌آید.' : 'آخر همین دور دوباره می‌آید.';
+    $app().innerHTML = `<div class="qwrap">${head()}<div class="qcard fb wrong"><div class="tag">❌ جواب درست</div>
+      ${r.typed ? `<div class="hint">تو ساختی: <span class="en strike">${esc(r.typed)}</span></div>` : ''}
+      <div class="sent en">${c.gap ? markGap(c.en, c.gap, `<b class="hl">${esc(c.gap)}</b>`) : esc(c.en)}</div><div class="big">${esc(c.fa)}</div>
+      ${u.rule ? `<div class="tip">📐 ${esc(u.rule.title)}<div>❌ <span class="en">${esc(u.rule.bad)}</span></div><div>✅ <span class="en">${esc(u.rule.good)}</span></div></div>` : ''}
+      <div class="hint">${why}</div><div class="audio"><button class="ghost" id="rp">🔊 دوباره بشنو</button></div></div>
+      <button class="primary wide" id="cont">ادامه</button></div>`;
+    bindQ(); speak(c.en);
+    document.getElementById('rp').onclick = () => speak(c.en);
+    document.getElementById('cont').onclick = () => { i++; step(); };
+  };
+  const done = () => {
+    ACTIVE = null; clearTimer(); document.onkeydown = null;
+    const p = ok / total;
+    $app().innerHTML = `<div class="page center"><div class="huge">${p >= 0.9 ? '🌟' : p >= 0.7 ? '👍' : '💪'}</div><h2>${nf(ok)} از ${nf(total)} بار اول درست</h2>
+      <p>${p >= 0.9 ? 'این مبحث را خوب گرفته‌ای.' : p >= 0.7 ? 'خوب است؛ یک دور دیگر محکم‌ترش می‌کند.' : 'هنوز جا نیفتاده؛ قاعده را یک بار دیگر بخوان و دوباره تمرین کن.'}</p>
+      <p class="hint">امروز روی هم ${nf(S.practice[dayKey()] || 0)} جمله تمرین آزاد کرده‌ای.</p>
+      <button class="primary wide" id="again">🔁 یک دور دیگر با همین درس</button>
+      <button class="ghost wide" id="rule">📖 خواندن قاعده‌ی این درس</button>
+      <button class="ghost wide" id="other">درس دیگر</button></div>`;
+    document.getElementById('again').onclick = () => practiceRound(u);
+    document.getElementById('rule').onclick = () => { LESSON_ID = u.id; go('lesson'); };
+    document.getElementById('other').onclick = practicePick;
+  };
+  step();
+}
+
 // ---------- اهداف ----------
 function weekMet() { let n = 0; for (let i = 0; i < 7; i++) { const L = S.log[addDays(dayKey(), -i)]; if (L && L.met) n++; } return n; }
 const stageDone = id => STAGES.find(s => s.id === id).units.every(u => S.unitPass[u.id]);
@@ -991,6 +1054,7 @@ function renderHome() {
     ${reason ? `<div class="hint center">${reason}</div>` : ''}
     <section class="box"><div class="hint">کجای مسیری؟</div><div>${unitPos}</div>
       ${lessonUnits().length ? `<button class="ghost sm lessonBtn" id="lsn">📖 متن درس‌ها: گفت‌وگو، قاعده و کلمه‌ها</button>` : ''}
+      ${practiceUnits().length ? `<button class="ghost sm lessonBtn" id="prh">🔁 وقت داری؟ تمرین آزاد با جمله‌های دیگر</button>` : ''}
       ${u ? `<div class="gbar"><i style="width:${unitProg * 100}%"></i></div>
       <div class="unitTest">${ts.ready ? `<button class="primary" id="utest">📝 آزمون واحد (برای باز شدن واحد بعدی)</button>` : `<span class="sm">🔒 آزمون واحد: ${ts.why}${ts.wait ? ` (${fmtWait(ts.wait)} دیگر)` : ''}</span>`}</div>` : ''}
     </section>
@@ -1009,6 +1073,7 @@ function renderHome() {
   const mi = document.getElementById('mini'); if (mi) mi.onclick = () => startSession(true);
   const ut = document.getElementById('utest'); if (ut) ut.onclick = () => startUnitTest(u);
   const ls = document.getElementById('lsn'); if (ls) ls.onclick = () => { LESSON_ID = null; go('lesson'); };
+  const ph = document.getElementById('prh'); if (ph) ph.onclick = practicePick;
   checkMilestones();
 }
 
@@ -1017,6 +1082,7 @@ function renderGames() {
   $app().innerHTML = `<div class="page"><h2>بازی‌ها و محک سطح</h2>
     <button class="gcard main" id="place"><span class="gic">🎯</span><div><b>آزمون جایابی</b><small>واحدهای بلد را رد کن و از اولین جایی که نیاز به یادگیری داری شروع کن.</small></div></button>
     <button class="gcard main" id="lvl"><span class="gic">🎴</span><div><b>محک سطح</b><small>تخمین تعداد کلمه‌هایی که واقعاً بلدی، با جریمه‌ی حدس و چک دوباره. ${lvlWait > 0 ? `باز می‌شود تا ${fmtWait(lvlWait)} دیگر.` : 'الان آماده است.'}</small></div></button>
+    ${practiceUnits().length ? `<button class="gcard main" id="prc"><span class="gic">🔁</span><div><b>تمرین آزاد درس‌ها</b><small>مبحث هر درس را با جمله‌های دیگر، هر چند بار که بخواهی تمرین کن.</small></div></button>` : ''}
     <button class="gcard" id="spd"><span class="gic">⚡</span><div><b>سرعت: درست یا غلط</b><small>۶۰ ثانیه. درست ۱+، غلط ۲−، پس حدس زدن ضرر دارد. بهترین: ${nf(best('speed'))}</small></div></button>
     <button class="gcard" id="mt"><span class="gic">🃏</span><div><b>جفت‌ها</b><small>کارت‌های رو‌به‌پایین؛ هر کلمه را با معنی‌اش جفت کن.</small></div></button>
     <button class="gcard" id="dc"><span class="gic">🎧</span><div><b>دیکته‌ی شنیداری</b><small>۱۰ کلمه می‌شنوی و تایپ می‌کنی. بهترین: ${nf(best('dict'))}/۱۰</small></div></button>
@@ -1028,6 +1094,7 @@ function renderGames() {
   document.getElementById('spd').onclick = speedGame;
   document.getElementById('mt').onclick = matchGame;
   document.getElementById('dc').onclick = dictGame;
+  const pr = document.getElementById('prc'); if (pr) pr.onclick = practicePick;
 }
 
 function renderGoals() {
