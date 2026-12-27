@@ -186,16 +186,65 @@ const STARTER_LESSONS = [
     chunks: [['What time do you go to work?', 'ساعت چند سر کار می‌ری؟'], ['I go to work at eight.', 'من ساعت هشت سر کار می‌رم.']],
     words: [['what','چه، چی','What time do you start?','کی شروع می‌کنی؟'], ['time','وقت، ساعت','What time do you start?','کی شروع می‌کنی؟'], ['go','رفتن','I go to work at eight.','من ساعت هشت سر کار می‌رم.'], ['work','کار کردن','I work today.','من امروز کار می‌کنم.'], ['today','امروز','I work today.','من امروز کار می‌کنم.']] },
 ];
+// افزوده‌ی هر درس آغازین: گفت‌وگو، یک قاعده، و تمرین جمله‌سازی.
+// gram: [جمله، ترجمه، کلمه‌ی جای خالی (یا null یعنی فقط چیدن جمله)، گزینه‌های غلط]
+// شناسه‌ی کارت‌ها از جای هر جمله در این فهرست ساخته می‌شود؛ جمله‌ی تازه را ته فهرست اضافه کن.
+const LESSON_EXTRA = [
+  { dialog: [['A', 'Hi! How are you?', 'سلام! حالت چطوره؟'], ['B', 'I’m good, thanks. And you?', 'خوبم، ممنون. تو چطوری؟'], ['A', 'I’m good too.', 'منم خوبم.'], ['B', 'Hey, how’s it going?', 'اوضاع چطوره؟']],
+    rule: { title: 'am و are: «هستم» و «هستی» جا نمی‌افتد', hl: ['am', 'are', 'I’m', 'You’re'],
+      ex: [['I am good.', 'من خوبم.'], ['You are good.', 'تو خوبی.'], ['I’m good.', 'خوبم. (شکل کوتاه)']],
+      explain: 'در فارسی «خوبم» یک کلمه است، ولی انگلیسی «هستم» را جدا می‌گوید. با I همیشه am می‌آید و با you همیشه are. در حرف زدن کوتاهش می‌کنند: I’m و you’re.',
+      bad: 'I good.', good: 'I’m good.' },
+    gram: [['I am good.', 'من خوبم.', 'am', ['are', 'is']], ['You are good.', 'تو خوبی.', 'are', ['am', 'is']],
+      ['How are you?', 'حالت چطوره؟', 'are', ['am', 'is']], ['I’m good, thanks.', 'خوبم، ممنون.', 'I’m', ['You’re', 'I']]] },
+  { dialog: [['A', 'Hi, I’m Sara. What’s your name?', 'سلام، من سارا هستم. اسمت چیه؟'], ['B', 'My name is Alex.', 'اسم من الکسه.'], ['A', 'Nice to meet you, Alex.', 'از آشنایی باهات خوشحالم، الکس.'], ['B', 'Nice to meet you too.', 'منم همین‌طور.']],
+    rule: { title: 'my و your قبل از اسم می‌آیند', hl: ['my', 'My', 'your', 'Your'],
+      ex: [['my name', 'اسمِ من (اسمم)'], ['your name', 'اسمِ تو (اسمت)'], ['My name is Sara.', 'اسم من ساراست.']],
+      explain: 'در فارسی «ـَم» و «ـِت» به آخر اسم می‌چسبند: اسمم، اسمت. در انگلیسی my (مالِ من) و your (مالِ تو) جدا نوشته می‌شوند و قبل از اسم می‌آیند.',
+      bad: 'name my', good: 'my name' },
+    gram: [['My name is Sara.', 'اسم من ساراست.', 'My', ['I', 'Your']], ['What’s your name?', 'اسمت چیه؟', 'your', ['my', 'you']],
+      ['Your name is Alex.', 'اسم تو الکسه.', 'Your', ['My', 'You']], ['My friend is Alex.', 'دوست من الکسه.', 'My', ['I', 'Your']]] },
+  { dialog: [['A', 'Where are you from?', 'اهل کجایی؟'], ['B', 'I’m from Iran. And you?', 'من اهل ایرانم. تو چی؟'], ['A', 'I’m from Canada. Are you from Tehran?', 'من اهل کانادام. اهل تهرانی؟'], ['B', 'No, I’m from Shiraz. I live in Tehran.', 'نه، اهل شیرازم. تهران زندگی می‌کنم.']],
+    rule: { title: 'سؤال با are: جای you و are عوض می‌شود', hl: ['are', 'Are', 'Where'],
+      ex: [['You are from Iran.', 'تو اهل ایرانی.'], ['Are you from Iran?', 'اهل ایرانی؟'], ['Where are you from?', 'اهل کجایی؟']],
+      explain: 'در فارسی سؤال را فقط با لحن می‌سازیم. در انگلیسی are به اول جمله می‌آید: Are you…? اگر کلمه‌ی پرسشی مثل where داشته باشیم، اول آن می‌آید و بعد are.',
+      bad: 'Where you are from?', good: 'Where are you from?' },
+    gram: [['Are you from Iran?', 'اهل ایرانی؟', 'Are', ['You', 'Am']], ['Where are you from?', 'اهل کجایی؟', 'are', ['you', 'am']],
+      ['I’m from Iran.', 'من اهل ایرانم.', 'from', ['in', 'where']], ['I live in Tehran.', 'من تهران زندگی می‌کنم.', 'in', ['from', 'are']]] },
+  { dialog: [['A', 'Hi! Could I get a coffee, please?', 'سلام! ممکنه یک قهوه بهم بدین؟'], ['B', 'Sure.', 'حتماً.'], ['A', 'And some water, please. How much is it?', 'یکم آب هم لطفاً. قیمتش چنده؟'], ['B', 'It’s five dollars.', 'پنج دلار می‌شه.'], ['A', 'Thanks!', 'ممنون!']],
+    rule: { title: 'a و an یعنی «یک»؛ some یعنی «کمی»', hl: ['a', 'an', 'some'],
+      ex: [['a coffee', 'یک قهوه'], ['an egg', 'یک تخم‌مرغ'], ['some water', 'کمی آب']],
+      explain: 'قبل از یک چیز شمردنی a می‌آید. اگر آن کلمه با صدای a، e، i، o یا u شروع شود، an می‌گوییم تا راحت‌تر ادا شود. آب و چیزهایی مثل آن شمرده نمی‌شوند، پس برایشان some (کمی) می‌گوییم.',
+      bad: 'a egg / a water', good: 'an egg / some water' },
+    gram: [['Could I get a coffee, please?', 'ممکنه یک قهوه بهم بدین، لطفاً؟', 'a', ['an', 'some']], ['I’d like an egg.', 'یک تخم‌مرغ می‌خوام.', 'an', ['a', 'some']],
+      ['I’d like some water.', 'یکم آب می‌خوام.', 'some', ['a', 'an']], ['A coffee and an egg, please.', 'یک قهوه و یک تخم‌مرغ، لطفاً.', 'an', ['a', 'some']]] },
+  { dialog: [['A', 'Excuse me. Can you help me?', 'ببخشید. می‌تونی کمکم کنی؟'], ['B', 'Sure.', 'حتماً.'], ['A', 'Where’s the restroom?', 'سرویس بهداشتی کجاست؟'], ['B', 'It’s over there.', 'اون‌جاست.'], ['A', 'Sorry, I don’t understand.', 'ببخشید، متوجه نمی‌شم.'], ['B', 'There. On the left.', 'اون‌جا. سمت چپ.'], ['A', 'Oh, thank you!', 'آهان، ممنون!']],
+    rule: { title: 'can + فعل: «می‌توانم…»', hl: ['can', 'Can', 'can’t'],
+      ex: [['I can help.', 'می‌تونم کمک کنم.'], ['Can you help me?', 'می‌تونی کمکم کنی؟'], ['I can’t help.', 'نمی‌تونم کمک کنم.']],
+      explain: 'بعد از can فعل بدون هیچ تغییری می‌آید و to لازم نیست. برای سؤال، can به اول جمله می‌رود (مثل are در درس ۳). شکل منفی‌اش can’t است.',
+      bad: 'I can to help.', good: 'I can help.' },
+    gram: [['Can you help me?', 'می‌تونی کمکم کنی؟', 'Can', ['Are', 'You']], ['I can help you.', 'می‌تونم کمکت کنم.', 'help', ['to help', 'helps']],
+      ['Sorry, I can’t help.', 'ببخشید، نمی‌تونم کمک کنم.', 'can’t', ['can', 'am']], ['I can understand you.', 'می‌تونم بفهممت.', 'understand', ['to understand', 'understands']]] },
+  { dialog: [['A', 'What time do you go to work?', 'ساعت چند سر کار می‌ری؟'], ['B', 'I go to work at eight.', 'ساعت هشت سر کار می‌رم.'], ['A', 'Do you work today?', 'امروز کار می‌کنی؟'], ['B', 'Yes, I work today. And you?', 'آره، امروز کار می‌کنم. تو چی؟'], ['A', 'I don’t work today.', 'من امروز کار نمی‌کنم.']],
+    rule: { title: 'ترتیب جمله: کی + کار + کجا + کِی', hl: ['go', 'work'],
+      ex: [['I go to work at eight.', 'من ساعت هشت سر کار می‌رم.'], ['I work today.', 'من امروز کار می‌کنم.']],
+      explain: 'در فارسی فعل آخر جمله می‌آید. در انگلیسی فعل درست بعد از کننده‌ی کار می‌آید: اول «کی» (I)، بعد «کار» (go)، بعد «کجا» (to work)، و آخر «کِی» (at eight). اشتباه اول فارسی‌زبان‌ها همین جای فعل است.',
+      bad: 'I at eight to work go.', good: 'I go to work at eight.' },
+    gram: [['I go to work at eight.', 'من ساعت هشت سر کار می‌رم.', null, ['in']], ['I work today.', 'من امروز کار می‌کنم.', null, ['am']],
+      ['You go to work at eight.', 'تو ساعت هشت سر کار می‌ری.', null, ['in']], ['I live in Tehran.', 'من تهران زندگی می‌کنم.', null, ['at']]] },
+];
+STARTER_LESSONS.forEach((l, i) => Object.assign(l, LESSON_EXTRA[i] || {}));
 const STARTER_WORDS = new Set(STARTER_LESSONS.flatMap(l => l.words.map(w => w[0])));
 const BASE_WORDS = new Map(BANDS.flatMap(b => b.words).map(w => [w[0], w]));
 const starterStages = [{ id: 's0', title: 'سطح آغازین: گفت‌وگوی روزمره (Pre-A1)', units: STARTER_LESSONS.map((l, i) => ({
-  id: 'f0_' + (i + 1), title: l.title, goal: l.goal, note: l.note,
+  id: 'f0_' + (i + 1), title: l.title, goal: l.goal, note: l.note, dialog: l.dialog, rule: l.rule,
   cards: [
     ...l.chunks.map((x, j) => ({ id: `C_f0_${i + 1}_${j + 1}`, type: 'word', kind: 'chunk', en: x[0], fa: x[1], ex: x[0], exFa: x[1] })),
     ...l.words.map(w => {
       const base = BASE_WORDS.get(w[0]);
       return base ? { ...wordCard(base), fa: w[1], ex: w[2], exFa: w[3] } : wordCard(w); // معنی همان درس، شناسه‌ی قبلی
     }),
+    ...(l.gram || []).map((g, j) => ({ id: `G_f0_${i + 1}_${j + 1}`, type: 'gram', en: g[0], fa: g[1], gap: g[2], opts: g[3] || [] })),
   ],
 })) }];
 for (const band of BANDS) band.words = band.words.filter(w => !STARTER_WORDS.has(w[0]));

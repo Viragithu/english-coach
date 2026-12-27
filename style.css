@@ -154,3 +154,28 @@ input:focus, select:focus { outline: 2px solid var(--pri2); border-color: transp
 .lock input { text-align: center; font-size: 1.15rem; direction: ltr; }
 .lock .lerr { color: var(--bad); min-height: 1.6em; font-size: .95rem; }
 .modal { z-index: 50; }
+
+/* جمله‌سازی با کاشی‌ها */
+.bline { min-height: 58px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 4px; border-bottom: 2px dashed var(--line); margin-bottom: 6px; }
+.bline.right { border-color: var(--ok); background: #e3f4e8; border-radius: 10px; } .bline.wrong { border-color: var(--bad); background: #fbe3e1; border-radius: 10px; }
+.tiles { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 14px 0; }
+.tile { background: var(--card); border: 2px solid var(--line); border-bottom-width: 4px; border-radius: 12px; padding: 8px 14px; font-size: 1.1rem; }
+.tile.used { visibility: hidden; }
+.bbtns { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+/* قاعده و گفت‌وگو */
+.rule { text-align: right; }
+.rtitle { font-weight: 800; font-size: 1.1rem; color: var(--pri); margin-bottom: 6px; }
+.rex > div { display: flex; flex-direction: column; background: var(--bg); border-radius: 10px; padding: 6px 10px; margin: 6px 0; }
+.rex .en { font-size: 1.15rem; text-align: left; }
+.rule p { margin: 8px 0; }
+.rbad, .rgood { border-radius: 10px; padding: 4px 10px; margin: 4px 0; }
+.rbad { background: #fbe3e1; } .rgood { background: #e3f4e8; }
+b.hl { color: var(--pri); background: #e5efe9; border-radius: 6px; padding: 0 4px; }
+.dlg { text-align: right; margin: 12px 0; }
+.dl { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; padding: 8px 10px; border-radius: 12px; }
+.dl.a { background: #eef4f1; margin-left: 28px; } .dl.b { background: #fff3db; margin-right: 28px; }
+.dl .en { font-size: 1.1rem; font-weight: 600; text-align: left; }
+.lessonBtn { margin-top: 8px; }
+.lessons { margin: 6px 0; } .chip.on { background: var(--pri); color: #fff; border-color: var(--pri); }
+.wrow { display: grid; grid-template-columns: auto 1fr 1fr; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.wrow .en { text-align: left; }
