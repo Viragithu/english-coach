@@ -272,6 +272,46 @@ const PRACTICE_MORE = [
    ['We go to work at eight.', 'ما ساعت هشت سر کار می‌ریم.', null, ['in']], ['I go to school at seven.', 'من ساعت هفت مدرسه می‌رم.', null, ['in']],
    ['I work in Tehran today.', 'من امروز تهران کار می‌کنم.', null, ['at']], ['What time do you go to work?', 'ساعت چند سر کار می‌ری؟', null, ['are']]],
 ];
+// دسته‌ی دوم جمله‌های تمرین آزاد (۱۲ جمله‌ی دیگر برای هر درس)
+const PRACTICE_MORE2 = [
+  [['Hello! How are you?', 'سلام! حالت چطوره؟', 'are', ['am', 'is']], ['I am happy.', 'من خوشحالم.', 'am', ['are', 'is']],
+   ['You are late.', 'تو دیر کردی.', 'are', ['am', 'is']], ['I’m hungry.', 'گرسنه‌ام.', 'I’m', ['You’re', 'I']],
+   ['You’re right.', 'حق با توست.', 'You’re', ['I’m', 'You']], ['Thanks, I’m fine.', 'ممنون، خوبم.', 'I’m', ['You’re', 'I']],
+   ['How are you, Sara?', 'حالت چطوره، سارا؟', 'are', ['am', 'is']], ['I am not tired.', 'من خسته نیستم.', 'am', ['are', 'is']],
+   ['You are not late.', 'تو دیر نکرده‌ای.', 'are', ['am', 'is']], ['I am ready.', 'من آماده‌ام.', 'am', ['are', 'is']],
+   ['You are very kind.', 'تو خیلی مهربونی.', 'are', ['am', 'is']], ['I’m sorry.', 'ببخشید.', null, ['are']]],
+  [['My name is Sara.', 'اسم من ساراست.', 'My', ['I', 'Your']], ['What is your name?', 'اسم شما چیه؟', 'your', ['you', 'my']],
+   ['Your name is Reza.', 'اسم تو رضاست.', 'Your', ['You', 'My']], ['This is my friend.', 'این دوست منه.', 'my', ['I', 'your']],
+   ['Is this your phone?', 'این گوشی توئه؟', 'your', ['you', 'my']], ['My phone is new.', 'گوشی من نوئه.', 'My', ['I', 'Your']],
+   ['Your teacher is nice.', 'معلمت مهربونه.', 'Your', ['You', 'My']], ['My name is Ali. Nice to meet you.', 'اسم من علیه. از آشنایی خوشحالم.', null, ['your']],
+   ['What’s your friend’s name?', 'اسم دوستت چیه؟', null, ['my']], ['Is your name Ali?', 'اسمت علیه؟', 'your', ['you', 'my']],
+   ['My friend is Sara.', 'دوستم ساراست.', 'My', ['I', 'Your']], ['Your phone is here.', 'گوشی تو اینجاست.', 'Your', ['You', 'My']]],
+  [['Where are you from?', 'اهل کجایی؟', 'from', ['in', 'at']], ['I’m from Iran.', 'من اهل ایرانم.', 'from', ['in', 'where']],
+   ['Are you from Isfahan?', 'اهل اصفهانی؟', 'Are', ['You', 'Am']], ['I live in Tabriz.', 'من تبریز زندگی می‌کنم.', 'in', ['from', 'are']],
+   ['Is she from Tehran?', 'او اهل تهرانه؟', 'Is', ['Are', 'Am']], ['He is from Mashhad.', 'او اهل مشهده.', 'is', ['are', 'am']],
+   ['Where do you live?', 'کجا زندگی می‌کنی؟', 'Where', ['What', 'Are']], ['I live in Iran.', 'من توی ایران زندگی می‌کنم.', 'in', ['from', 'are']],
+   ['We are from Iran.', 'ما اهل ایرانیم.', 'from', ['in', 'where']], ['Are you from here?', 'اهل اینجایی؟', null, ['am']],
+   ['You are not from Tehran.', 'تو اهل تهران نیستی.', null, ['am']], ['Where is Sara from?', 'سارا اهل کجاست؟', null, ['are']]],
+  [['I’d like a tea, please.', 'یک چای می‌خوام، لطفاً.', 'a', ['an', 'some']], ['Some bread, please.', 'یکم نون، لطفاً.', 'Some', ['A', 'An']],
+   ['An orange juice, please.', 'یک آب‌پرتقال، لطفاً.', 'An', ['A', 'Some']], ['I’d like some rice.', 'یکم برنج می‌خوام.', 'some', ['a', 'an']],
+   ['Could I get a pen?', 'ممکنه یک خودکار بهم بدین؟', 'a', ['an', 'some']], ['Could I get an ice cream?', 'ممکنه یک بستنی بهم بدین؟', 'an', ['a', 'some']],
+   ['Can I have some sugar?', 'می‌تونم یکم شکر داشته باشم؟', 'some', ['a', 'an']], ['I’d like a table for two.', 'یک میز دو نفره می‌خوام.', 'a', ['an', 'some']],
+   ['How much is this?', 'این چنده؟', null, ['many']], ['An apple and a banana, please.', 'یک سیب و یک موز، لطفاً.', 'An', ['A', 'Some']],
+   ['I’d like some tea.', 'یکم چای می‌خوام.', 'some', ['a', 'an']], ['Could I get the bill, please?', 'ممکنه صورتحساب رو بیارین، لطفاً؟', null, ['an']]],
+  [['Can you open the door?', 'می‌تونی در رو باز کنی؟', 'Can', ['Are', 'You']], ['I can swim.', 'می‌تونم شنا کنم.', 'swim', ['to swim', 'swims']],
+   ['She can cook.', 'او می‌تونه آشپزی کنه.', 'cook', ['to cook', 'cooks']], ['He can’t drive.', 'او نمی‌تونه رانندگی کنه.', 'can’t', ['can', 'is']],
+   ['Can I sit here?', 'می‌تونم اینجا بشینم؟', 'Can', ['Am', 'I']], ['We can help you.', 'ما می‌تونیم کمکت کنیم.', 'help', ['to help', 'helps']],
+   ['Can you say it again?', 'می‌تونی دوباره بگی؟', 'Can', ['Are', 'You']], ['I can’t hear you.', 'صداتو نمی‌شنوم.', 'can’t', ['can', 'am']],
+   ['You can call me.', 'می‌تونی بهم زنگ بزنی.', 'call', ['to call', 'calls']], ['Can you wait, please?', 'می‌تونی صبر کنی، لطفاً؟', null, ['to']],
+   ['I can read English.', 'می‌تونم انگلیسی بخونم.', null, ['to']], ['They can’t come today.', 'اونا امروز نمی‌تونن بیان.', null, ['to']]],
+  [['I go to school at seven.', 'من ساعت هفت مدرسه می‌رم.', null, ['in']], ['You eat lunch at one.', 'تو ساعت یک ناهار می‌خوری.', null, ['are']],
+   ['I drink tea in the morning.', 'من صبح چای می‌خورم.', null, ['am']], ['We work in Tehran.', 'ما تهران کار می‌کنیم.', null, ['at']],
+   ['I get up at six.', 'من ساعت شش بیدار می‌شم.', null, ['in']], ['I go home at five.', 'من ساعت پنج می‌رم خونه.', null, ['to']],
+   ['What time do you eat lunch?', 'ساعت چند ناهار می‌خوری؟', null, ['are']], ['I don’t work today.', 'من امروز کار نمی‌کنم.', null, ['am']],
+   ['I study English at night.', 'من شب‌ها انگلیسی می‌خونم.', null, ['in']], ['You live in Shiraz.', 'تو شیراز زندگی می‌کنی.', null, ['at']],
+   ['We go to work at nine.', 'ما ساعت نه سر کار می‌ریم.', null, ['in']], ['I work at home today.', 'من امروز تو خونه کار می‌کنم.', null, ['in']]],
+];
+PRACTICE_MORE.forEach((a, i) => a.push(...PRACTICE_MORE2[i]));
 STARTER_LESSONS.forEach((l, i) => Object.assign(l, LESSON_EXTRA[i] || {}));
 STARTER_LESSONS.forEach((l, i) => { l.more = PRACTICE_MORE[i] || []; });
 const STARTER_WORDS = new Set(STARTER_LESSONS.flatMap(l => l.words.map(w => w[0])));

@@ -283,6 +283,25 @@ function buildQ(type, card, opt = {}) {
     q.tiles = t;
     if (type === 'hearBuild') { q.speak = card.en; q.audioOnly = true; q.prompt = `<div class="listen">🔊</div><div class="hint">جمله‌ای را که می‌شنوی با کلمه‌ها بساز.</div>`; }
     else q.prompt = `<div class="big">${esc(card.fa)}</div><div class="hint">این جمله را به انگلیسی بساز: کلمه‌ها را به ترتیب بزن.</div>`;
+  } else if (type === 'trFa' || type === 'hearFa') {
+    // معنی فارسی جمله را از بین جمله‌های دیگر همان درس انتخاب کن
+    const pool = (unitOf(card) ? unitOf(card).practice : []).filter(c => c.id !== card.id && c.fa !== card.fa);
+    q.choices = shuffle([card, ...pick(pool, 3)]).map(c => ({ label: c.fa, correct: c.id === card.id }));
+    q.speak = card.en;
+    if (type === 'hearFa') { q.audioOnly = true; q.prompt = `<div class="listen">🔊</div><div class="hint">گوش کن؛ معنی جمله کدام است؟</div>`; }
+    else q.prompt = `<div class="sent en">${esc(card.en)}</div><div class="hint">معنی این جمله کدام است؟</div>`;
+  } else if (type === 'trEn') {
+    const pool = (unitOf(card) ? unitOf(card).practice : []).filter(c => c.id !== card.id && c.en !== card.en);
+    q.choices = shuffle([card, ...pick(pool, 3)]).map(c => ({ label: c.en, en: true, correct: c.id === card.id }));
+    q.prompt = `<div class="big">${esc(card.fa)}</div><div class="hint">انگلیسی درست این جمله کدام است؟</div>`;
+  } else if (type === 'correctPick') {
+    // یک جمله‌ی درست و چند جمله‌ی غلط (با کلمه‌ی اشتباه در جای خالی)
+    const bad = card.opts.map(o => card.en.replace(new RegExp(`(^|[^A-Za-z’'])${escRe(card.gap)}(?=[^A-Za-z’']|$)`), (m, p2) => p2 + o));
+    q.choices = shuffle([card.en, ...bad]).map(t => ({ label: t, en: true, correct: t === card.en }));
+    q.prompt = `<div class="hint">${esc(card.fa)}</div><div class="hint">کدام جمله‌ی انگلیسی درست است؟</div>`;
+  } else if (type === 'typeGap') {
+    q.mc = false; q.answer = card.gap;
+    q.prompt = `<div class="sent en">${markGap(card.en, card.gap, '<span class="gap">_____</span>')}</div><div class="hint">${esc(card.fa)}</div><div class="hint">کلمه‌ی جاافتاده را تایپ کن.</div>`;
   } else if (type === 'pairHear') {
     const w = opt.which || one(['a', 'b']);
     q.speak = card[w]; q.audioOnly = true;
@@ -916,17 +935,44 @@ function practicePick() {
   </div>${nav()}`;
   bindNav();
   document.getElementById('back').onclick = () => go('games');
-  document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => practiceRound(UNITS.find(x => x.id === b.dataset.p)));
+  document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => practiceMode(UNITS.find(x => x.id === b.dataset.p)));
 }
-function practiceRound(u) {
+const PRACTICE_MODES = [
+  ['mix', '🎲', 'ترکیبی', 'همه‌ی نوع‌ها قاطی؛ بهترین برای شروع'], ['build', '🧩', 'جمله‌سازی', 'کلمه‌ها را مرتب کن؛ با خواندن یا شنیدن'],
+  ['listen', '🎧', 'شنیداری', 'فقط گوش بده و بساز یا معنی را پیدا کن'], ['read', '🔍', 'تشخیص', 'معنی، جمله‌ی درست و جای خالی با گزینه'],
+  ['type', '⌨️', 'تایپی', 'کلمه‌ی جاافتاده را تایپ کن (بعد از قبولی الفبا)'],
+];
+function practiceMode(u) {
+  $app().innerHTML = `<div class="page"><button class="ghost sm" id="back">→ برگشت</button><h2>🔁 ${esc(u.title)}</h2>
+    <p class="hint">چه جور تمرین کنیم؟ ${nf(u.practice.length)} جمله‌ی مختلف در این درس هست و هر دور ۱۰ تای آن را قاطی می‌کند.</p>
+    ${PRACTICE_MODES.map(m => `<button class="gcard" data-m="${m[0]}"><span class="gic">${m[1]}</span><div><b>${m[2]}</b><small>${m[3]}</small></div></button>`).join('')}</div>${nav()}`;
+  bindNav();
+  document.getElementById('back').onclick = practicePick;
+  document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => practiceRound(u, b.dataset.m));
+}
+function practiceRound(u, mode = 'mix') {
   const qs = pick(u.practice, 10).map(card => ({ card, wrong: false }));
+  const typing = canTypeEnglish(qs[0].card);
+  const kinds = c => {
+    // «a coffee» و «some coffee» هر دو درست‌اند؛ پس گزینه‌ی a/some را به‌عنوان غلط نمی‌گذاریم
+    const g = !!c.gap && !(/^an?$/i.test(c.gap) && c.opts.includes('some')), m = {
+      mix: ['build', 'hearBuild', 'trFa', 'hearFa', 'trEn', ...(g ? ['gapPick', 'correctPick', ...(typing ? ['typeGap'] : [])] : [])],
+      build: ['build', 'hearBuild'],
+      listen: ['hearBuild', 'hearFa'],
+      read: ['trFa', 'trEn', ...(g ? ['gapPick', 'correctPick'] : [])],
+      type: g && typing ? ['typeGap', 'typeGap', 'build'] : ['build'],
+    };
+    return m[mode] || m.mix;
+  };
+  let last = '';
   const total = qs.length; let i = 0, ok = 0;
   const head = () => `<div class="shead"><button class="ghost sm" id="quit">✕ خروج</button><span class="sm">🔁 ${esc(u.title)}</span><span class="sm">${nf(Math.min(i + 1, qs.length))}/${nf(qs.length)}</span></div>`;
   const bindQ = () => { const b = document.getElementById('quit'); if (b) b.onclick = () => { ACTIVE = null; clearTimer(); practicePick(); }; };
   const step = () => {
     if (i >= qs.length) return done();
     const it = qs[i], c = it.card;
-    const type = it.wrong ? 'build' : one(c.gap ? ['gapPick', 'build', 'hearBuild', 'build'] : ['build', 'hearBuild', 'build']);
+    const opts = kinds(c).filter(t => t !== last), type = it.wrong ? 'build' : one(opts.length ? opts : kinds(c));
+    last = type;
     const q = buildQ(type, c);
     renderQ(q, { head: head(), onAnswer: r => {
       const k = dayKey(); S.practice[k] = (S.practice[k] || 0) + 1; save();
@@ -955,11 +1001,13 @@ function practiceRound(u) {
       <p>${p >= 0.9 ? 'این مبحث را خوب گرفته‌ای.' : p >= 0.7 ? 'خوب است؛ یک دور دیگر محکم‌ترش می‌کند.' : 'هنوز جا نیفتاده؛ قاعده را یک بار دیگر بخوان و دوباره تمرین کن.'}</p>
       <p class="hint">امروز روی هم ${nf(S.practice[dayKey()] || 0)} جمله تمرین آزاد کرده‌ای.</p>
       <button class="primary wide" id="again">🔁 یک دور دیگر با همین درس</button>
+      <button class="ghost wide" id="mode">🎛 تغییر نوع تمرین</button>
       <button class="ghost wide" id="rule">📖 خواندن قاعده‌ی این درس</button>
       <button class="ghost wide" id="other">درس دیگر</button></div>`;
-    document.getElementById('again').onclick = () => practiceRound(u);
+    document.getElementById('again').onclick = () => practiceRound(u, mode);
     document.getElementById('rule').onclick = () => { LESSON_ID = u.id; go('lesson'); };
     document.getElementById('other').onclick = practicePick;
+    const md = document.getElementById('mode'); if (md) md.onclick = () => practiceMode(u);
   };
   step();
 }
