@@ -312,16 +312,20 @@ const PRACTICE_MORE2 = [
    ['We go to work at nine.', 'ما ساعت نه سر کار می‌ریم.', null, ['in']], ['I work at home today.', 'من امروز تو خونه کار می‌کنم.', null, ['in']]],
 ];
 PRACTICE_MORE.forEach((a, i) => a.push(...PRACTICE_MORE2[i]));
+// درس‌های ۷ تا ۲۴ در فایل‌های lessons2a/b/c.js نوشته شده‌اند (هر درس: همه‌ی بخش‌ها در یک شیء)
+[typeof LESSONS2A !== 'undefined' ? LESSONS2A : [], typeof LESSONS2B !== 'undefined' ? LESSONS2B : [], typeof LESSONS2C !== 'undefined' ? LESSONS2C : []]
+  .flat().forEach(L => { STARTER_LESSONS.push(L); LESSON_EXTRA.push({}); PRACTICE_MORE.push(L.more || []); });
 STARTER_LESSONS.forEach((l, i) => Object.assign(l, LESSON_EXTRA[i] || {}));
 STARTER_LESSONS.forEach((l, i) => { l.more = PRACTICE_MORE[i] || []; });
 const STARTER_WORDS = new Set(STARTER_LESSONS.flatMap(l => l.words.map(w => w[0])));
 const BASE_WORDS = new Map(BANDS.flatMap(b => b.words).map(w => [w[0], w]));
+const SEEN_WORDS = new Set();
 const starterStages = [{ id: 's0', title: 'سطح آغازین: گفت‌وگوی روزمره (Pre-A1)', units: STARTER_LESSONS.map((l, i) => ({
   id: 'f0_' + (i + 1), title: l.title, goal: l.goal, note: l.note, dialog: l.dialog, rule: l.rule,
   practice: [...(l.gram || []), ...l.more].map((g, j) => ({ id: `P_f0_${i + 1}_${j + 1}`, type: 'gram', unit: 'f0_' + (i + 1), en: g[0], fa: g[1], gap: g[2], opts: g[3] || [] })),
   cards: [
     ...l.chunks.map((x, j) => ({ id: `C_f0_${i + 1}_${j + 1}`, type: 'word', kind: 'chunk', en: x[0], fa: x[1], ex: x[0], exFa: x[1] })),
-    ...l.words.map(w => {
+    ...l.words.filter(w => !SEEN_WORDS.has(w[0]) && SEEN_WORDS.add(w[0])).map(w => { // واژه‌ی تکراری در درس بعدی دوباره کارت نمی‌شود
       const base = BASE_WORDS.get(w[0]);
       return base ? { ...wordCard(base), fa: w[1], ex: w[2], exFa: w[3] } : wordCard(w); // معنی همان درس، شناسه‌ی قبلی
     }),
