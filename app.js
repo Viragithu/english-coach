@@ -1022,7 +1022,7 @@ const MILESTONES = [
   { id: 'st3', icon: '🔥', t: '۳ روز پشت سر هم', p: () => [S.bestStreak || 0, 3] },
   { id: 'st7', icon: '🔥', t: '۷ روز پشت سر هم (جایزه: یخ رکورد)', p: () => [S.bestStreak || 0, 7] },
   { id: 'wk5', icon: '📅', t: 'هفته‌ی موفق: ۵ روز از ۷ روز اخیر', p: () => [weekMet(), 5] },
-  { id: 'starter', icon: '💬', t: 'اتمام درس‌های گفت‌وگوی روزمره', p: () => { const s = STAGES.find(x => x.id === 's0'); const n = s.units.filter(u => S.unitPass[u.id]).length; return [n, s.units.length]; } },
+  { id: 'starter', icon: '💬', t: 'اتمام درس‌های گفت‌وگوی روزمره', p: () => { const us = STAGES.filter(x => x.id === 's0' || x.id === 's0b').flatMap(x => x.units); return [us.filter(u => S.unitPass[u.id]).length, us.length]; } },
   { id: 'alpha', icon: '🔤', t: 'قبولی در کل مرحله‌ی الفبا', p: () => { const s = STAGES.find(x => x.id === 's1'); const n = s.units.filter(u => S.unitPass[u.id]).length; return [n, s.units.length]; } },
   { id: 'lvl1', icon: '🎴', t: 'اولین محک سطح معتبر', p: () => [Math.min(1, validTests().length), 1] },
   { id: 'w25', icon: '📗', t: '۲۵ کلمه یاد گرفته', p: () => [learnedWords(), 25] },
@@ -1033,7 +1033,7 @@ const MILESTONES = [
   { id: 'str30', icon: '💪', t: '۳۰ کارت «محکم» (فاصله‌ی مرور ۲۱ روز یا بیشتر)', p: () => [strongCards(), 30] },
   { id: 'st30', icon: '🏅', t: '۳۰ روز پشت سر هم', p: () => [S.bestStreak || 0, 30] },
   { id: 'w120', icon: '📘', t: 'یادگیری همه‌ی واژه‌های اصلی مسیر', p: () => [learnedWords(), VOCAB_CARDS.length] },
-  { id: 'stage2', icon: '🏆', t: 'قبولی در کل مرحله‌ی واژگان پایه', p: () => { const s = STAGES.find(x => x.id === 's2'); const n = s.units.filter(u => S.unitPass[u.id]).length; return [n, s.units.length]; } },
+  { id: 'stage2', icon: '🏆', t: 'قبولی در کل مرحله‌ی واژگان پایه', p: () => { const s = STAGES.find(x => x.id === 's2'); if (!s) return [1, 1]; const n = s.units.filter(u => S.unitPass[u.id]).length; return [n, s.units.length]; } },
   { id: 'lvlup', icon: '📈', t: '۳۰۰ کلمه بیشتر از اولین محک سطح', p: () => { const v = validTests(); return v.length < 2 ? [0, 300] : [Math.max(0, v[v.length - 1].vocab - v[0].vocab), 300]; } },
 ];
 function checkMilestones() {

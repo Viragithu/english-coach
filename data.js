@@ -315,6 +315,18 @@ PRACTICE_MORE.forEach((a, i) => a.push(...PRACTICE_MORE2[i]));
 // درس‌های ۷ تا ۲۴ در فایل‌های lessons2a/b/c.js نوشته شده‌اند (هر درس: همه‌ی بخش‌ها در یک شیء)
 [typeof LESSONS2A !== 'undefined' ? LESSONS2A : [], typeof LESSONS2B !== 'undefined' ? LESSONS2B : [], typeof LESSONS2C !== 'undefined' ? LESSONS2C : []]
   .flat().forEach(L => { STARTER_LESSONS.push(L); LESSON_EXTRA.push({}); PRACTICE_MORE.push(L.more || []); });
+// واژه‌های مرحله‌ی ۲ (۱۲۰ واژه‌ی پایه) به درس مناسبشان منتقل شدند؛ شناسه‌ی کارت‌ها همان W_… است و پیشرفت قبلی حفظ می‌شود.
+const FOLD = {
+  1: 'am is yes no', 2: 'and friend', 4: 'a the get', 3: 'one two three four five', 5: 'give', 6: 'six seven eight nine ten', 7: 'we they eat drink book',
+  8: 'he she man woman', 9: 'do know who why', 10: 'not many', 11: 'on at to school city', 12: 'it house door room here there',
+  13: 'want like love food bread tea', 14: 'have family mother father child', 15: 'this that red blue green white black',
+  16: 'now tired happy hand eye', 17: 'yesterday night bad', 18: 'make morning day', 19: 'come see week year',
+  20: 'when how say', 21: 'tomorrow home again', 22: 'big small new old very of', 23: 'with phone all for', 24: 'take need car money',
+};
+Object.entries(FOLD).forEach(([n, ws]) => ws.split(' ').forEach(en => {
+  const w = BANDS.flatMap(b => b.words).find(x => x[0] === en), L = STARTER_LESSONS[n - 1];
+  if (w && L && !L.words.some(x => x[0] === en)) L.words.push(w);
+}));
 STARTER_LESSONS.forEach((l, i) => Object.assign(l, LESSON_EXTRA[i] || {}));
 STARTER_LESSONS.forEach((l, i) => { l.more = PRACTICE_MORE[i] || []; });
 const STARTER_WORDS = new Set(STARTER_LESSONS.flatMap(l => l.words.map(w => w[0])));
@@ -334,6 +346,10 @@ const starterStages = [{ id: 's0', title: 'سطح آغازین: گفت‌وگو�
 })) }];
 for (const band of BANDS) band.words = band.words.filter(w => !STARTER_WORDS.has(w[0]));
 
+// درس‌های ۱ تا ۶ پیش از الفبا می‌آیند (بدون تایپ انگلیسی)؛ درس‌های ۷ تا ۲۴ بعد از الفبا، چون تمرین‌هایشان تایپ دارد.
+const lessonsB = { id: 's0b', title: 'سطح مقدماتی: گرامر و گفت‌وگو (A1)', units: starterStages[0].units.slice(6) };
+starterStages[0].units = starterStages[0].units.slice(0, 6);
+const bandUnits = BANDS.map((b, i) => ({ id: 'u2_' + (i + 1), title: b.title, goal: b.goal, note: b.note, cards: b.words.map(wordCard) })).filter(u => u.cards.length);
 const STAGES = [
   ...starterStages,
   { id: 's1', title: 'مرحله‌ی ۱: الفبا و صداها', units: [
@@ -343,9 +359,8 @@ const STAGES = [
     { id: 'u1_4', title: 'حروف V تا Z', cards: LETTERS.slice(21).map(letterCard) },
     { id: 'u1_5', title: 'صداهای سخت برای فارسی‌زبان‌ها', cards: PAIRS.map(pairCard) },
   ]},
-  { id: 's2', title: 'مرحله‌ی ۲: واژه‌ها و جمله‌های روزمره', units: BANDS.map((b, i) => ({
-    id: 'u2_' + (i + 1), title: b.title, goal: b.goal, note: b.note, cards: b.words.map(wordCard),
-  }))},
+  lessonsB,
+  ...(bandUnits.length ? [{ id: 's2', title: 'مرحله‌ی ۲: واژه‌های باقی‌مانده', units: bandUnits }] : []),
 ];
 
 // بانک آزمون تعیین سطح: هر دسته یک بازه‌ی تقریبی از فهرست پرکاربردترین کلمه‌ها
