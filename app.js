@@ -42,13 +42,15 @@ function checkTyped(input, answer, lenient) {
 const UNITS = [], CARDS = {};
 STAGES.forEach(st => st.units.forEach(u => { u.stage = st; u.cards.forEach(c => { c.unit = u.id; CARDS[c.id] = c; }); UNITS.push(u); }));
 const WORD_CARDS = Object.values(CARDS).filter(c => c.type === 'word');
-const VOCAB_CARDS = WORD_CARDS.filter(c => c.kind !== 'chunk');
+const isVocab = c => c.type === 'word' && c.kind !== 'chunk';
+const VOCAB_CARDS = WORD_CARDS.filter(isVocab);
+const COMMON_WORDS = [...BASE_WORDS.keys()].map(en => CARDS['W_' + en]).filter(Boolean);
 const LETTER_CARDS = Object.values(CARDS).filter(c => c.type === 'letter');
 
 // ---------- وضعیت ----------
 function fresh() {
   return { v: 1, setup: null, cards: {}, log: {}, unitPass: {}, unitFail: {}, levelTests: [],
-    games: { speed: [], match: [], dict: [] }, freezes: 0, bestStreak: 0, lastOpen: null, comeback: 0, mnem: {}, achieved: {}, seen: {}, practice: {} };
+    games: { speed: [], match: [], dict: [] }, freezes: 0, bestStreak: 0, lastOpen: null, comeback: 0, mnem: {}, achieved: {}, seen: {}, practice: {}, wordChecks: {}, wordRounds: {} };
 }
 // ادغام امن: فیلدهای جاافتاده یا خراب از حالت تازه پر می‌شوند (برای فایل پشتیبان ناقص)
 function normalize(s) {
@@ -354,7 +356,7 @@ function chooseType(card, item) {
 }
 
 // ---------- نمایش یک سؤال (مشترک بین تمرین، آزمون و دیکته) ----------
-// opts: {head, seconds, onAnswer({correct, near, ms, idk, left, timeout, typed, choice})}
+// opts: {head, seconds, idkLabel, onAnswer({correct, near, ms, idk, left, timeout, typed, choice})}
 function renderQ(q, opts) {
   clearTimer();
   const t0 = Date.now(); let done = false;
@@ -372,7 +374,7 @@ function renderQ(q, opts) {
     : q.build ? `<div class="bline en" id="bl"></div><div class="tiles en" id="tl">${q.tiles.map((w, i) => `<button class="tile" data-i="${i}">${esc(w)}</button>`).join('')}</div>
       <div class="bbtns"><button class="ghost" id="bclr">پاک کردن</button><button class="primary" id="bsub">ثبت</button></div>`
     : `<form id="tf" class="typeform" autocomplete="off"><input id="ti" dir="ltr" lang="en" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="type here"><button class="primary">ثبت</button></form>`}
-      <button id="idk" class="link">نمی‌دانم (صادقانه بهتر از حدس است)</button>
+      <button id="idk" class="link">${opts.idkLabel || 'نمی‌دانم (صادقانه بهتر از حدس است)'}</button>
     </div>`;
   if (q.speak) { speak(q.speak); document.getElementById('play').onclick = () => speak(q.speak); document.getElementById('slow').onclick = () => speak(q.speak, true); }
   if (q.mc) {
@@ -420,6 +422,15 @@ function renderQ(q, opts) {
 
 // ---------- جلسه‌ی تمرین روزانه ----------
 let SES = null;
+function studyItem(id, isNew = false) {
+  const c = S.cards[id];
+  const need = isNew ? 2 : c?.state === 'learning' ? (c.learnNeed ?? 2) : 1;
+  return { id, isNew, need, wrong: false, tries: 0 };
+}
+function startStudy(queue, { mini = false, bonus = false, returnTo = 'home' } = {}) {
+  SES = { queue, mini, bonus, returnTo, total: queue.length, done: 0, ok: 0, first: 0, rev: 0, revOk: 0, newLearned: 0, checked: false, dropped: 0, t0: Date.now() };
+  nextItem();
+}
 function dailyOptions() {
   const cap = S.comeback > 0 ? 30 : 150;
   const due = dueCards(), candidates = newCandidates();
@@ -434,14 +445,13 @@ function dailyOptions() {
 function startSession(mini) {
   rollover();
   const { cap, due, newCards, extra, left } = dailyOptions();
-  let q = due.slice(0, cap).map(id => ({ id, isNew: false, need: 1, wrong: false, tries: 0 }));
-  let nw = newCards.map(c => ({ id: c.id, isNew: true, need: 2, wrong: false, tries: 0 }));
+  let q = due.slice(0, cap).map(id => studyItem(id));
+  let nw = newCards.map(c => studyItem(c.id, true));
   if (mini) { q = q.slice(0, 5); nw = q.length >= 5 ? [] : nw.slice(0, Math.min(2, 5 - q.length)); }
   const bonus = !mini && extra.length > 0;
-  if (bonus) q = Array.from({ length: left }, (_, i) => ({ id: extra[i % extra.length], isNew: false, need: 1, wrong: false, tries: 0 }));
+  if (bonus) q = Array.from({ length: left }, (_, i) => studyItem(extra[i % extra.length]));
   if (!q.length && !nw.length) { toast('چیزی برای تمرین نمانده. برو سراغ بازی‌ها یا آزمون واحد.'); return; }
-  SES = { queue: q.concat(nw), mini, bonus, total: q.length + nw.length, done: 0, ok: 0, first: 0, rev: 0, revOk: 0, newLearned: 0, checked: false, dropped: 0, t0: Date.now() };
-  nextItem();
+  startStudy(q.concat(nw), { mini, bonus });
 }
 
 function sesHead() {
@@ -450,7 +460,15 @@ function sesHead() {
     <div class="sprog"><i style="width:${Math.min(100, SES.done / Math.max(1, SES.total) * 100)}%"></i></div>
     <span class="sm">${nf(L.ans)}/${nf(target())} 🎯</span></div>`;
 }
-function bindQuit() { const b = document.getElementById('quit'); if (b) b.onclick = async () => { if (await ask('خروج؟ هر چه تا اینجا جواب داده‌ای ذخیره شده.', 'خروج', 'ادامه')) { ACTIVE = null; clearTimer(); SES = null; go('home'); } }; }
+function bindQuit() {
+  const b = document.getElementById('quit'), session = SES;
+  if (b) b.onclick = async () => {
+    if (await ask('خروج؟ هر چه تا اینجا جواب داده‌ای ذخیره شده.', 'خروج', 'ادامه') && SES === session) {
+      SES = null;
+      go(session.returnTo);
+    }
+  };
+}
 
 function nextItem() {
   if (!SES.queue.length) return sessionSummary();
@@ -468,7 +486,7 @@ function nextItem() {
   const card = CARDS[item.id];
   if (item.isNew && stateOf(item.id) === 'new') {
     const u = unitOf(card);
-    if (u && u.dialog && !S.seen[u.id]) return renderDialog(u, () => renderIntro(item, card));
+    if (SES.returnTo !== 'words' && u && u.dialog && !S.seen[u.id]) return renderDialog(u, () => renderIntro(item, card));
     return renderIntro(item, card);
   }
   const q = buildQ(chooseType(card, item), card);
@@ -487,7 +505,7 @@ function renderIntro(item, card) {
   else body = `<div class="sent en">${esc(card.ex)}</div><div class="hint">${esc(card.exFa)}</div><hr><div class="hint">واژه‌ی کلیدی این جمله</div><div class="big en">${esc(card.en)}</div><div class="big">${esc(card.fa)}</div><button class="ghost sm" data-say="${esc(card.ex)}">🔊 جمله را گوش بده</button>`;
   const lesson = card.unit && UNITS.find(u => u.id === card.unit);
   $app().innerHTML = `<div class="qwrap">${sesHead()}<div class="qcard intro"><div class="tag">${card.type === 'gram' ? 'قاعده و جمله‌سازی' : card.kind === 'chunk' ? 'عبارت تازه' : 'کارت واژه در جمله'}</div>
-    ${lesson && lesson.goal ? `<div class="notice"><b>هدف درس:</b> ${esc(lesson.goal)}</div>` : ''}${lesson && lesson.note && card.type !== 'gram' ? `<div class="tip"><b>نکته:</b> ${esc(lesson.note)}</div>` : ''}${body}
+    ${SES.returnTo !== 'words' && lesson?.goal ? `<div class="notice"><b>هدف درس:</b> ${esc(lesson.goal)}</div>` : ''}${SES.returnTo !== 'words' && lesson?.note && card.type !== 'gram' ? `<div class="tip"><b>نکته:</b> ${esc(lesson.note)}</div>` : ''}${body}
     ${card.type !== 'pair' ? `<div class="audio"><button class="ghost" data-say="${esc(spoken(card))}">🔊 گوش بده</button><button class="ghost" data-slow="${esc(spoken(card))}">🐢 آهسته</button></div>` : ''}
     <div class="shadow">🗣️ بلند بگو، سه بار. (تقلید صدا یکی از بهترین راه‌های یادگیری تلفظ است.)</div>
     ${card.type === 'word' ? `<label class="mnem">ترفند حفظ کردن خودت (اختیاری)<input id="mn" placeholder="مثلاً: tired مثل «تایر پنچر» که خسته است" value="${esc(S.mnem[card.id] || '')}"></label>` : ''}
@@ -498,7 +516,7 @@ function renderIntro(item, card) {
   speak(spoken(card) || card.a);
   document.getElementById('gotit').onclick = () => {
     const mn = document.getElementById('mn'); if (mn && mn.value.trim()) S.mnem[card.id] = mn.value.trim();
-    const c = cs(card.id); c.state = 'learning'; c.intro = Date.now(); c.due = Date.now();
+    const c = cs(card.id); c.state = 'learning'; c.learnNeed = 2; c.intro = Date.now(); c.due = Date.now();
     todayLog().newc++; save(); nextItem();
   };
 }
@@ -569,7 +587,7 @@ function afterAnswer(item, card, q, r) {
   const L = todayLog(); L.ans++;
   if (item.tries === 1) {
     L.first++; SES.first++; if (r.correct) { L.firstOk++; SES.ok++; }
-    if (!item.isNew && !SES.bonus) { L.revFirst++; SES.rev++; if (r.correct) { L.revOk++; SES.revOk++; } }
+    if (!item.isNew && !SES.bonus && stateOf(card.id) !== 'learning') { L.revFirst++; SES.rev++; if (r.correct) { L.revOk++; SES.revOk++; } }
   }
   SES.queue.shift();
   if (SES.bonus) SES.done++;
@@ -577,6 +595,7 @@ function afterAnswer(item, card, q, r) {
     item.need--;
     if (item.need > 0) reinsert(item); else { finishCard(item, slow || r.near); SES.done++; }
   } else { item.wrong = true; item.need = Math.min(2, item.need + 1); reinsert(item); }
+  if (!SES.bonus && S.cards[card.id]?.state === 'learning') S.cards[card.id].learnNeed = item.need;
   checkGoal(); save();
   if (r.correct) {
     if (r.near) return showFeedback(card, q, r, 'near');
@@ -591,7 +610,10 @@ function reinsert(item) { const pos = Math.min(SES.queue.length, 3 + Math.floor(
 function finishCard(item, hard) {
   const c = cs(item.id);
   delete c.placed; // اولین مرور واقعی: از این به بعد در شمارش «محکم» حساب می‌شود
-  if (c.state === 'learning' || c.state === 'new') { c.state = 'review'; c.reps = 1; c.ivl = 1; if (item.isNew) SES.newLearned++; }
+  if (c.state === 'learning' || c.state === 'new') {
+    delete c.learnNeed;
+    c.state = 'review'; c.reps = 1; c.ivl = 1; SES.newLearned++;
+  }
   else if (item.wrong) { c.lapses++; c.ease = Math.max(1.3, c.ease - 0.2); c.ivl = 1; c.reps = 1; }
   else if (hard) { c.ivl = Math.max(1, Math.round(c.ivl * 1.2)); c.ease = Math.max(1.3, c.ease - 0.15); c.reps++; }
   else { c.ivl = Math.max(c.ivl + 1, Math.round(c.ivl * c.ease)); c.reps++; }
@@ -630,18 +652,21 @@ function sessionSummary() {
   const tomorrow = Object.values(S.cards).filter(c => c.state !== 'new' && c.due <= Date.now() + DAY).length;
   const mins = Math.max(1, Math.round((Date.now() - SES.t0) / 6e4));
   const { due, newCards, extra, left } = dailyOptions();
-  let msg = SES.bonus ? 'مرور تکمیلی تمام شد.' : acc >= 0.9 ? 'عالی! حافظه‌ات دارد محکم می‌شود.' : acc >= 0.75 ? 'خوب بود. غلط‌ها همان جاهایی‌اند که داری یاد می‌گیری.' : 'امروز سخت بود و این طبیعی است. برنامه سرعت را خودش کم می‌کند تا جا بیفتد.';
+  const { returnTo } = SES, home = returnTo === 'home';
+  let msg = returnTo === 'words' ? `${nf(SES.newLearned)} واژه برای مرور زمان‌بندی شد.`
+    : returnTo === 'leitner' && SES.bonus ? 'پاسخ‌ها در فعالیت امروز ثبت شدند. برنامهٔ مرور کارت‌ها طبق موعدشان ادامه دارد.'
+    : SES.bonus ? 'مرور تکمیلی تمام شد.' : acc >= 0.9 ? 'عالی! حافظه‌ات دارد محکم می‌شود.' : acc >= 0.75 ? 'خوب بود. غلط‌ها همان جاهایی‌اند که داری یاد می‌گیری.' : 'امروز سخت بود و این طبیعی است. برنامه سرعت را خودش کم می‌کند تا جا بیفتد.';
   if (SES.mini && !L.met) msg = 'شروع کردی و همین مهم‌ترین قسمت بود. حالا که گرم شدی، یک دور کامل برو؟';
   $app().innerHTML = `<div class="page center">
     <div class="huge">${L.met ? '🎉' : '👍'}</div><h2>جلسه تمام شد</h2><p>${msg}</p>
     <div class="stats3"><div><b>${nf(SES.first)}</b><span>کارت</span></div><div><b>${pct(acc)}</b><span>دقت (اولین جواب)</span></div><div><b>${nf(SES.newLearned)}</b><span>کلمه‌ی جدید</span></div></div>
     <div class="goalbar"><i style="width:${Math.min(100, L.ans / target() * 100)}%"></i><span>هدف امروز: ${nf(Math.min(L.ans, target()))}/${nf(target())}</span></div>
     <p class="hint">${nf(mins)} دقیقه تمرین کردی · فردا حدود ${nf(tomorrow)} کارت برای مرور داری.</p>
-    ${!L.met && (due.length || newCards.length || extra.length) ? `<button class="primary wide" id="again">${extra.length ? `مرور تکمیلی · ${nf(left)} پاسخ تا هدف` : 'یک دور دیگر'}</button>` : ''}
-    <button class="ghost wide" id="home">برگشت به خانه</button></div>`;
+    ${home && !L.met && (due.length || newCards.length || extra.length) ? `<button class="primary wide" id="again">${extra.length ? `مرور تکمیلی · ${nf(left)} پاسخ تا هدف` : 'یک دور دیگر'}</button>` : ''}
+    <button class="ghost wide" id="home">${home ? 'برگشت به خانه' : returnTo === 'words' ? 'برگشت به واژه‌ها' : 'برگشت به جعبهٔ لایتنر'}</button></div>`;
   SES = null;
   const ag = document.getElementById('again'); if (ag) ag.onclick = () => startSession(false);
-  document.getElementById('home').onclick = () => go('home');
+  document.getElementById('home').onclick = () => go(returnTo);
 }
 
 // ---------- آزمون واحد (دروازه‌ی واحد بعدی) ----------
@@ -1279,18 +1304,155 @@ let EPOCH = 0, SPK_REC = null;
 const leaveRound = () => { EPOCH++; document.onkeydown = null; if (SPK_REC) { try { SPK_REC.abort(); } catch (e) {} SPK_REC = null; } };
 function go(v) { leaveRound(); VIEW = v; ACTIVE = null; clearTimer(); document.onkeydown = null; if ('speechSynthesis' in window) speechSynthesis.cancel(); render(); window.scrollTo(0, 0); }
 function nav() {
-  const items = [['home', '🏠', 'خانه'], ['games', '🎴', 'بازی و محک'], ['goals', '🎯', 'اهداف'], ['rules', '📜', 'قوانین']];
+  const items = [['home', '🏠', 'خانه'], ['leitner', '🗂️', 'لایتنر'], ['games', '🎴', 'بازی و محک'], ['goals', '🎯', 'اهداف'], ['rules', '📜', 'قوانین']];
   return `<nav class="nav">${items.map(([k, i, t]) => `<button class="${VIEW === k ? 'on' : ''}" data-v="${k}"><span>${i}</span>${t}</button>`).join('')}</nav>`;
 }
 function bindNav() { document.querySelectorAll('.nav [data-v]').forEach(b => b.onclick = () => go(b.dataset.v)); }
 
 function render() {
   if (!S.setup) return renderSetup();
+  if (VIEW === 'leitner') return renderLeitner();
+  if (VIEW === 'words') return renderWordStudy();
   if (VIEW === 'games') return renderGames();
   if (VIEW === 'goals') return renderGoals();
   if (VIEW === 'rules') return renderRules();
   if (VIEW === 'lesson') return renderLesson();
   return renderHome();
+}
+
+// ---------- جعبه‌ی لایتنر ----------
+const reviewDate = new Intl.DateTimeFormat('fa-IR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+function reviewRows(ids, ready) {
+  return ids.map(id => {
+    const c = CARDS[id], state = S.cards[id];
+    const label = c.type === 'letter' ? c.l : c.type === 'pair' ? c.a + ' / ' + c.b : c.en;
+    const detail = c.fa || unitOf(c)?.title || '';
+    const status = state.state === 'learning' ? 'در حال یادگیری' : ready ? 'آمادهٔ مرور' : reviewDate.format(state.due);
+    return `<li><div><b class="en">${esc(label)}</b><small>${esc(detail)}</small></div><span class="sm">${status}</span></li>`;
+  }).join('');
+}
+
+function renderLeitner() {
+  rollover();
+  const now = Date.now(), due = dueCards();
+  const reviewed = Object.keys(S.cards).filter(id => CARDS[id] && stateOf(id) === 'review');
+  const later = reviewed.filter(id => Number.isFinite(S.cards[id].due) && S.cards[id].due > now).sort((a, b) => S.cards[a].due - S.cards[b].due);
+  const lessons = UNITS.filter(u => u.dialog && u.cards.some(c => isVocab(c) && stateOf(c.id) === 'review'));
+  const weak = reviewed.filter(id => S.cards[id].lapses > 0).sort((a, b) => S.cards[b].lapses - S.cards[a].lapses);
+  $app().innerHTML = `<div class="page"><h2>🗂️ جعبهٔ لایتنر</h2>
+    <div class="stats3"><div><b>${nf(due.length)}</b><span>نوبت رسیده</span></div><div><b>${nf(later.length)}</b><span>مرورهای بعدی</span></div><div><b>${nf(later.length + due.length)}</b><span>کارت در جعبه</span></div></div>
+    <p class="hint">${later.length ? `نزدیک‌ترین مرور بعدی ${reviewDate.format(S.cards[later[0]].due)} است.` : 'مرور بعدی بعد از تمرین کارت‌ها مشخص می‌شود.'}</p>
+    <button class="primary wide" id="deck-today" ${due.length ? '' : 'disabled'}>مرور امروز${due.length ? ` · ${nf(due.length)} کارت` : ''}</button>
+    ${!due.length ? '<p class="hint">فعلاً نوبت هیچ کارتی نرسیده.</p>' : ''}
+    <section class="box"><h3>مرور دلخواه</h3>
+      ${reviewed.length ? `<p class="hint">پاسخ‌ها در فعالیت امروز ثبت می‌شوند. موعد هر کارت بر اساس مرور سرموعد تعیین می‌شود.</p>
+        <form class="setup" id="deck-extra">
+          <label>کدام کارت‌ها؟<select name="group"><option value="random">تصادفی از جعبه</option>${weak.length ? '<option value="weak">کارت‌های پراشتباه</option>' : ''}${lessons.map(u => `<option value="${u.id}">واژه‌های درس ${nf(lessonNo(u))} · ${esc(u.title)}</option>`).join('')}</select></label>
+          <label>اندازهٔ دور<select name="count"><option value="5">تا ۵ کارت</option><option value="10">تا ۱۰ کارت</option></select></label>
+          <button class="ghost">شروع مرور دلخواه</button>
+        </form>` : '<p class="hint">بعد از یادگیری اولین کارت، می‌توانی اینجا بیرون از برنامه هم مرور کنی.</p>'}
+    </section>
+    ${due.length ? `<details class="box deck-list"><summary>کارت‌هایی که نوبتشان رسیده · ${nf(due.length)}</summary><ul>${reviewRows(due, true)}</ul></details>` : ''}
+    ${later.length ? `<details class="box deck-list"><summary>کارت‌های آینده و زمان مرور · ${nf(later.length)}</summary><ul>${reviewRows(later, false)}</ul></details>` : ''}
+    <button class="ghost wide" id="deck-words">یادگیری واژه‌ها</button></div>${nav()}`;
+  bindNav();
+  document.getElementById('deck-today').onclick = () => {
+    const queue = dueCards().slice(0, S.comeback > 0 ? 30 : 150).map(id => studyItem(id));
+    if (queue.length) startStudy(queue, { returnTo: 'leitner' });
+    else renderLeitner();
+  };
+  const form = document.getElementById('deck-extra');
+  if (form) form.onsubmit = e => {
+    e.preventDefault();
+    rollover();
+    const { group, count } = Object.fromEntries(new FormData(form));
+    const pool = group === 'weak' ? weak : group === 'random' ? shuffle(reviewed)
+      : shuffle(reviewed.filter(id => CARDS[id].unit === group && isVocab(CARDS[id])));
+    if (pool.length) startStudy(pool.slice(0, Number(count)).map(id => studyItem(id)), { bonus: true, returnTo: 'leitner' });
+  };
+  document.getElementById('deck-words').onclick = openWordStudy;
+}
+
+// ---------- یادگیری واژه ----------
+let WORD_TRACK = null;
+function openWordStudy() {
+  WORD_TRACK = null;
+  go('words');
+}
+function renderWordStudy() {
+  rollover();
+  const current = currentUnit(), lesson = current?.dialog ? current : lessonUnits().slice(-1)[0];
+  if (!WORD_TRACK || (WORD_TRACK === 'lesson' && !lesson)) {
+    $app().innerHTML = `<div class="page"><h2>یادگیری واژه‌ها</h2>
+      ${lesson ? `<button class="gcard main" data-word-track="lesson"><span class="gic">📖</span><div><b>${lesson === current ? 'واژه‌های درس فعلی' : 'واژه‌های آخرین درس در دسترس'}</b><small>درس ${nf(lessonNo(lesson))} · ${esc(lesson.title)}</small></div></button>` : ''}
+      <button class="gcard" data-word-track="common"><span class="gic">💬</span><div><b>واژه‌های پرکاربرد</b><small>با واژه‌های پایهٔ مکالمه آشنا شو و مواردی را که بلد نیستی تمرین کن.</small></div></button></div>${nav()}`;
+    bindNav();
+    document.querySelectorAll('[data-word-track]').forEach(b => b.onclick = () => { WORD_TRACK = b.dataset.wordTrack; go('words'); });
+    return;
+  }
+  const common = WORD_TRACK === 'common', key = common ? 'common' : lesson.id;
+  const source = common ? COMMON_WORDS : lesson.cards.filter(isVocab);
+  const freshWords = source.filter(c => stateOf(c.id) === 'new');
+  const size = (S.wordRounds[key] || 0) < 3 ? 12 : 6;
+  const scan = freshWords.filter(c => !S.wordChecks[c.id]).slice(0, size);
+  const needsPractice = freshWords.filter(c => S.wordChecks[c.id] === 'practice');
+  const { due, cap } = dailyOptions();
+  const study = needsPractice.slice(0, due.length > cap ? 0 : Math.min(newAllowance(), 5));
+  const sameTitle = common ? 'واژه‌های پرکاربرد' : esc(lesson.title);
+  $app().innerHTML = `<div class="page"><button class="ghost sm" id="words-back">→ هر دو مسیر</button><h2>${sameTitle}</h2>
+    ${scan.length ? `<p class="hint">با چند سؤال کوتاه مشخص کن کدام واژه‌ها تمرین بیشتری می‌خواهند. اگر مطمئن نیستی، همان گزینه را بزن.</p>
+      <button class="primary wide" id="word-check">بررسی ${nf(scan.length)} واژه</button>` : '<p class="hint">واژهٔ بررسی‌نشده‌ای در این مسیر نمانده.</p>'}
+    ${needsPractice.length ? `<section class="box deck-list"><h3>واژه‌های آمادهٔ یادگیری · ${nf(needsPractice.length)}</h3>
+      <ul>${(study.length ? study : needsPractice.slice(0, 5)).map(c => `<li><div><b class="en">${esc(c.en)}</b><small>${esc(c.fa)}</small></div></li>`).join('')}</ul>
+      ${study.length ? `<button class="primary wide" id="word-learn">یادگیری ${nf(study.length)} واژه</button><p class="hint">بعد از دو پاسخ درست، هر واژه در جعبهٔ لایتنر نوبت مرور می‌گیرد.</p>`
+        : `<p class="hint">${due.length > cap ? 'اول مرورهای عقب‌افتاده را انجام بده.' : newReason() || 'سهم کارت جدید امروز تمام شده. این واژه‌ها برای بعد اینجا می‌مانند.'}</p>`}
+    </section>` : ''}
+    <button class="ghost wide" id="words-deck">رفتن به جعبهٔ لایتنر</button>
+  </div>${nav()}`;
+  bindNav();
+  document.getElementById('words-back').onclick = openWordStudy;
+  const check = document.getElementById('word-check');
+  if (check) check.onclick = () => wordCheckRound(scan, key);
+  const learn = document.getElementById('word-learn');
+  if (learn) learn.onclick = () => {
+    rollover();
+    const { due, cap } = dailyOptions();
+    const queue = study.filter(c => stateOf(c.id) === 'new').slice(0, due.length > cap ? 0 : newAllowance()).map(c => studyItem(c.id, true));
+    if (queue.length) startStudy(queue, { returnTo: 'words' });
+    else renderWordStudy();
+  };
+  document.getElementById('words-deck').onclick = () => go('leitner');
+}
+
+function wordCheckRound(cards, key) {
+  leaveRound();
+  const epoch = EPOCH;
+  let i = 0, practice = 0;
+  function step() {
+    if (epoch !== EPOCH) return;
+    if (i === cards.length) {
+      S.wordRounds[key] = (S.wordRounds[key] || 0) + 1;
+      save();
+      go('words');
+      toast(practice ? `${nf(practice)} واژه را برای یادگیری پیشنهاد کردیم.` : 'همهٔ واژه‌های این نوبت را شناختی.');
+      return;
+    }
+    const card = cards[i], q = buildQ('enfa', card);
+    renderQ(q, {
+      head: `<div class="shead"><button class="ghost sm" id="quit">→ برگشت</button><span>آشنایی با واژه‌ها · ${nf(i + 1)} از ${nf(cards.length)}</span></div>`,
+      idkLabel: 'مطمئن نیستم',
+      onAnswer: r => {
+        S.wordChecks[card.id] = r.correct ? 'known' : 'practice';
+        if (!r.correct) practice++;
+        save();
+        i++;
+        step();
+      },
+    });
+    ACTIVE = null;
+    document.getElementById('quit').onclick = () => go('words');
+  }
+  step();
 }
 
 function weekStrip() {
@@ -1336,6 +1498,7 @@ function renderHome() {
         : `✓ فعلاً کارتی برای تمرین نیست<small>${ts?.ready ? 'آزمون واحد آماده است' : 'می‌توانی سراغ تمرین آزاد یا بازی‌ها بروی'}</small>`}</button>
     ${regular ? '<button class="ghost wide" id="mini">⏱ فقط ۲ دقیقه (۵ کارت)</button>' : ''}
     ${reason ? `<div class="hint center">${reason}</div>` : ''}
+    <button class="ghost wide" id="home-words">💬 یادگیری واژه‌ها</button>
     <section class="box"><div class="hint">کجای مسیری؟</div><div>${unitPos}</div>
       ${lessonUnits().length ? `<button class="ghost sm lessonBtn" id="lsn">📖 متن درس‌ها: گفت‌وگو، قاعده و کلمه‌ها</button>` : ''}
       ${practiceUnits().length ? `<button class="ghost sm lessonBtn" id="sph">🎤 تمرین گفتاری: بلند بگو</button>` : ''}
@@ -1356,6 +1519,7 @@ function renderHome() {
   bindNav();
   const st = document.getElementById('start'); if (st) st.onclick = () => startSession(false);
   const mi = document.getElementById('mini'); if (mi) mi.onclick = () => startSession(true);
+  document.getElementById('home-words').onclick = openWordStudy;
   const ut = document.getElementById('utest'); if (ut) ut.onclick = () => startUnitTest(u);
   const ls = document.getElementById('lsn'); if (ls) ls.onclick = () => { LESSON_ID = null; go('lesson'); };
   const ph = document.getElementById('prh'); if (ph) ph.onclick = practicePick;
