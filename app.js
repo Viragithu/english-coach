@@ -523,6 +523,7 @@ function renderLesson() {
     ${u.goal ? `<div class="notice"><b>هدف درس:</b> ${esc(u.goal)}</div>` : ''}
     <section class="box"><div class="hint">گفت‌وگو</div>${dialogHtml(u)}<div class="audio"><button class="ghost" id="pall">🔊 پخش کل گفت‌وگو</button><button class="ghost" id="pslow">🐢 آهسته</button></div></section>
     <section class="box">${ruleBox(u)}</section>
+    ${u.practice && u.practice.length ? `<button class="ghost wide" id="lspk">🎤 همین درس را بلند بگو</button>` : ''}
     ${u.practice && u.practice.length ? `<button class="primary wide" id="lprc">🔁 تمرین آزاد همین درس با جمله‌های دیگر</button>` : ''}
     <section class="box"><div class="hint">عبارت‌ها و کلمه‌ها</div>${words.map(c => `<div class="wrow"><button class="ghost sm" data-say="${esc(c.en)}">🔊</button><span class="en">${esc(c.en)}</span><span>${esc(c.fa)}</span></div>`).join('')}</section>
     ${u.note ? `<div class="tip"><b>نکته:</b> ${esc(u.note)}</div>` : ''}
@@ -530,6 +531,7 @@ function renderLesson() {
   bindNav(); bindDialog(u);
   document.getElementById('back').onclick = () => go('home');
   const lp = document.getElementById('lprc'); if (lp) lp.onclick = () => practiceRound(u);
+  const ls = document.getElementById('lspk'); if (ls) ls.onclick = () => speakMode(u);
   document.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { LESSON_ID = b.dataset.l; if ('speechSynthesis' in window) speechSynthesis.cancel(); renderLesson(); window.scrollTo(0, 0); });
 }
 
@@ -1012,6 +1014,118 @@ function practiceRound(u, mode = 'mix') {
   step();
 }
 
+
+// ---------- تمرین گفتاری: جمله را بلند بگو؛ تشخیص گفتار مرورگر بررسی می‌کند ----------
+// روی برنامه‌ی مرور و آزمون‌ها اثری ندارد. اگر مرورگر تشخیص گفتار نداشته باشد، خودارزیابی می‌شود (و جدا گفته می‌شود).
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const CONTR = { 'i’m': 'i am', 'you’re': 'you are', 'we’re': 'we are', 'they’re': 'they are', 'he’s': 'he is', 'she’s': 'she is', 'it’s': 'it is', 'that’s': 'that is', 'what’s': 'what is', 'where’s': 'where is', 'how’s': 'how is', 'there’s': 'there is', 'let’s': 'let us',
+  'i’d': 'i would', 'i’ll': 'i will', 'don’t': 'do not', 'doesn’t': 'does not', 'didn’t': 'did not', 'can’t': 'cannot', 'isn’t': 'is not', 'aren’t': 'are not', 'wasn’t': 'was not', 'weren’t': 'were not', 'won’t': 'will not', 'haven’t': 'have not' };
+const spWords = t => String(t).toLowerCase().replace(/['’]/g, '’').replace(/[^a-z0-9’\s]/g, ' ').split(/\s+/).filter(Boolean).map(w => CONTR[w] || w).join(' ').replace(/\bcan not\b/g, 'cannot').split(' ').filter(Boolean);
+// بهترین هم‌ترازی کلمه‌ها (LCS): کدام کلمه‌های هدف گفته شد؟
+function spScore(target, heard) {
+  const a = spWords(target), b = spWords(heard), dp = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0));
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+  const hit = new Set(); let i = a.length, j = b.length;
+  while (i > 0 && j > 0) { if (a[i - 1] === b[j - 1]) { hit.add(i - 1); i--; j--; } else if (dp[i - 1][j] >= dp[i][j - 1]) i--; else j--; }
+  return { score: a.length ? hit.size / a.length : 0, words: a, hit };
+}
+const spCount = () => (S.speak && S.speak[dayKey()]) || 0;
+function speakPick() {
+  const list = practiceUnits(), cur = currentUnit();
+  if (!list.length) return go('games');
+  $app().innerHTML = `<div class="page"><button class="ghost sm" id="back">→ برگشت</button><h2>🎤 تمرین گفتاری</h2>
+    <p class="hint">جمله‌های هر درس را بلند بگو. برنامه می‌شنود و می‌گوید کدام کلمه‌ها را درست گفتی. هر دور ۸ جمله است.</p>
+    ${SR ? '' : '<div class="notice bad">مرورگر تو تشخیص گفتار ندارد (در کروم اندروید یا دسکتاپ کار می‌کند). این‌جا خودت قضاوت می‌کنی و فقط تمرین حساب می‌شود، نه بررسی واقعی.</div>'}
+    ${spCount() ? `<div class="notice">امروز ${nf(spCount())} جمله بلند گفته‌ای. 👏</div>` : ''}
+    ${list.slice().reverse().map(u => `<button class="gcard" data-p="${u.id}"><span class="gic">${u === cur ? '⭐' : '🎤'}</span><div><b>درس ${nf(UNITS.indexOf(u) + 1)}: ${esc(u.title)}</b><small>${u === cur ? 'درس فعلی' : ''}</small></div></button>`).join('')}
+  </div>${nav()}`;
+  bindNav();
+  document.getElementById('back').onclick = () => go('games');
+  document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => speakMode(UNITS.find(x => x.id === b.dataset.p)));
+}
+function speakMode(u) {
+  $app().innerHTML = `<div class="page"><button class="ghost sm" id="back">→ برگشت</button><h2>🎤 ${esc(u.title)}</h2>
+    <button class="gcard main" data-m="repeat"><span class="gic">🗣</span><div><b>تکرار کن</b><small>جمله را می‌بینی و می‌شنوی، بعد خودت می‌گویی. برای شروع بهتر است.</small></div></button>
+    <button class="gcard" data-m="say"><span class="gic">💬</span><div><b>خودت بگو</b><small>فقط معنی فارسی را می‌بینی و جمله‌ی انگلیسی را از حفظ می‌گویی. نشانه گرفتن ممکن است ولی حساب «بی‌نشانه» نمی‌شود.</small></div></button></div>${nav()}`;
+  bindNav();
+  document.getElementById('back').onclick = speakPick;
+  document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => speakRound(u, b.dataset.m));
+}
+function speakRound(u, mode) {
+  const qs = pick(u.practice, 8).map(card => ({ card, wrong: false })), total = qs.length;
+  let i = 0, clean = 0, tries = 0, hinted = false, rec = null;
+  const stopRec = () => { if (rec) { try { rec.abort(); } catch (e) {} rec = null; } };
+  const head = () => `<div class="shead"><button class="ghost sm" id="quit">✕ خروج</button><span class="sm">🎤 ${esc(u.title)}</span><span class="sm">${nf(Math.min(i + 1, qs.length))}/${nf(qs.length)}</span></div>`;
+  const bindQuit = () => { const b = document.getElementById('quit'); if (b) b.onclick = () => { stopRec(); speechSynthesis.cancel(); speakPick(); }; };
+  const mark = c => { // ثبت تمرین
+    if (!S.speak) S.speak = {}; const k = dayKey(); S.speak[k] = (S.speak[k] || 0) + 1; save();
+  };
+  const step = () => {
+    stopRec(); tries = 0; hinted = false;
+    if (i >= qs.length) return done();
+    const c = qs[i].card, show = mode === 'repeat' || qs[i].wrong;
+    $app().innerHTML = `<div class="qwrap">${head()}<div class="qcard">
+      <div class="big">${esc(c.fa)}</div>
+      <div class="sent en" id="en" style="${show ? '' : 'display:none'}">${esc(c.en)}</div>
+      <div class="hint" id="msg">${show ? 'اول گوش بده، بعد با صدای بلند بگو.' : 'جمله را به انگلیسی بگو.'}</div>
+      <div class="audio"><button class="ghost" id="lis" style="${show ? '' : 'display:none'}">🔊 بشنو</button><button class="ghost" id="slw" style="${show ? '' : 'display:none'}">🐢 آهسته</button>${show ? '' : '<button class="ghost" id="hnt">💡 نشانه</button>'}</div>
+      ${SR ? `<div class="audio"><button class="primary" id="mic">🎤 بگو</button></div>` : `<div class="audio"><button class="primary" id="shw">بلند گفتم؛ جواب را نشان بده</button></div>`}
+    </div></div>${nav()}`;
+    bindNav(); bindQuit();
+    const msg = document.getElementById('msg'), enEl = document.getElementById('en');
+    const reveal = () => { enEl.style.display = ''; ['lis', 'slw'].forEach(id => { const b = document.getElementById(id); if (b) b.style.display = ''; }); const h = document.getElementById('hnt'); if (h) h.remove(); };
+    const lis = document.getElementById('lis'); if (lis) { lis.onclick = () => speak(c.en); document.getElementById('slw').onclick = () => speak(c.en, true); }
+    const hnt = document.getElementById('hnt'); if (hnt) hnt.onclick = () => { hinted = true; reveal(); speak(c.en); };
+    if (show) setTimeout(() => speak(c.en), 250);
+    if (!SR) { document.getElementById('shw').onclick = () => selfCheck(c); return; }
+    const mic = document.getElementById('mic');
+    mic.onclick = () => {
+      speechSynthesis.cancel(); stopRec();
+      rec = new SR(); rec.lang = 'en-US'; rec.maxAlternatives = 5; rec.interimResults = false; rec.continuous = false;
+      let got = false;
+      mic.disabled = true; mic.textContent = '🔴 گوش می‌دهم…'; msg.textContent = 'بگو…';
+      rec.onresult = e => { got = true; const alts = [...e.results[0]].map(a => a.transcript); evaluate(c, alts); };
+      rec.onerror = e => { got = true; mic.disabled = false; mic.textContent = '🎤 دوباره بگو';
+        msg.textContent = e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'اجازه‌ی میکروفون داده نشده. در تنظیمات مرورگر میکروفون را برای این سایت باز کن.' : e.error === 'no-speech' ? 'صدایی نشنیدم. نزدیک‌تر و واضح‌تر بگو.' : e.error === 'network' ? 'تشخیص گفتار اینترنت می‌خواهد.' : 'مشکلی پیش آمد؛ دوباره امتحان کن.'; };
+      rec.onend = () => { if (!got) { mic.disabled = false; mic.textContent = '🎤 دوباره بگو'; msg.textContent = 'چیزی دریافت نشد. دوباره بگو.'; } };
+      try { rec.start(); } catch (e) { mic.disabled = false; mic.textContent = '🎤 بگو'; }
+    };
+    const evaluate = (c, alts) => {
+      const best = alts.map(t => ({ t, r: spScore(c.en, t) })).sort((a, b) => b.r.score - a.r.score)[0];
+      const need = best.r.words.length <= 3 ? 1 : 0.8;
+      if (best.r.score >= need) {
+        mark(c); if (tries === 0 && !hinted && !qs[i].wrong) clean++;
+        flashOk(); $app().querySelector('.qcard').insertAdjacentHTML('beforeend', `<div class="hint">✅ درست گفتی: <span class="en">${esc(best.t)}</span></div>`);
+        setTimeout(() => { i++; step(); }, 900); return;
+      }
+      tries++;
+      const words = best.r.words.map((w, k) => best.r.hit.has(k) ? `<span class="en">${esc(w)}</span>` : `<b class="hl en">${esc(w)}</b>`).join(' ');
+      mic.disabled = false; mic.textContent = '🎤 دوباره بگو';
+      msg.innerHTML = `شنیدم: «<span class="en">${esc(best.t)}</span>»<br>کلمه‌های پررنگ را نگفتی یا اشتباه گفتی:<br>${words}`;
+      reveal(); hinted = true;
+      if (tries >= 3) { mark(c); if (!qs[i].wrong) qs.push({ card: c, wrong: true }); msg.innerHTML += '<br>۳ بار شد؛ آخر دور دوباره می‌آید.'; mic.remove(); lisNext(); }
+    };
+    const lisNext = () => { const a = document.querySelector('.qcard .audio:last-child'); a.innerHTML = '<button class="primary" id="nx">ادامه</button>'; document.getElementById('nx').onclick = () => { i++; step(); }; speak(c.en); };
+  };
+  const selfCheck = c => {
+    const enEl = document.getElementById('en'); enEl.style.display = ''; speak(c.en);
+    document.querySelector('.qcard .audio:last-child').innerHTML = '<button class="primary" id="yes">درست گفتم</button><button class="ghost" id="no">نه، اشتباه بود</button>';
+    document.getElementById('yes').onclick = () => { mark(c); i++; step(); };
+    document.getElementById('no').onclick = () => { mark(c); if (!qs[i].wrong) qs.push({ card: c, wrong: true }); i++; step(); };
+  };
+  const done = () => {
+    stopRec();
+    $app().innerHTML = `<div class="page center"><div class="huge">${SR ? (clean >= total * 0.8 ? '🌟' : '👍') : '🎤'}</div><h2>${SR ? `${nf(clean)} از ${nf(total)} جمله بار اول و بی‌نشانه درست` : 'دور تمام شد'}</h2>
+      ${SR ? '' : '<p class="hint">این دور خودارزیابی بود و بررسی واقعی نشد.</p>'}
+      <p class="hint">امروز روی هم ${nf(spCount())} جمله بلند گفته‌ای.</p>
+      <button class="primary wide" id="again">🎤 یک دور دیگر</button><button class="ghost wide" id="other">درس دیگر</button></div>${nav()}`;
+    bindNav();
+    document.getElementById('again').onclick = () => speakRound(u, mode);
+    document.getElementById('other').onclick = speakPick;
+  };
+  step();
+}
+
 // ---------- اهداف ----------
 function weekMet() { let n = 0; for (let i = 0; i < 7; i++) { const L = S.log[addDays(dayKey(), -i)]; if (L && L.met) n++; } return n; }
 const stageDone = id => STAGES.find(s => s.id === id).units.every(u => S.unitPass[u.id]);
@@ -1033,7 +1147,6 @@ const MILESTONES = [
   { id: 'str30', icon: '💪', t: '۳۰ کارت «محکم» (فاصله‌ی مرور ۲۱ روز یا بیشتر)', p: () => [strongCards(), 30] },
   { id: 'st30', icon: '🏅', t: '۳۰ روز پشت سر هم', p: () => [S.bestStreak || 0, 30] },
   { id: 'w120', icon: '📘', t: 'یادگیری همه‌ی واژه‌های اصلی مسیر', p: () => [learnedWords(), VOCAB_CARDS.length] },
-  { id: 'stage2', icon: '🏆', t: 'قبولی در کل مرحله‌ی واژگان پایه', p: () => { const s = STAGES.find(x => x.id === 's2'); if (!s) return [1, 1]; const n = s.units.filter(u => S.unitPass[u.id]).length; return [n, s.units.length]; } },
   { id: 'lvlup', icon: '📈', t: '۳۰۰ کلمه بیشتر از اولین محک سطح', p: () => { const v = validTests(); return v.length < 2 ? [0, 300] : [Math.max(0, v[v.length - 1].vocab - v[0].vocab), 300]; } },
 ];
 function checkMilestones() {
@@ -1102,6 +1215,7 @@ function renderHome() {
     ${reason ? `<div class="hint center">${reason}</div>` : ''}
     <section class="box"><div class="hint">کجای مسیری؟</div><div>${unitPos}</div>
       ${lessonUnits().length ? `<button class="ghost sm lessonBtn" id="lsn">📖 متن درس‌ها: گفت‌وگو، قاعده و کلمه‌ها</button>` : ''}
+      ${practiceUnits().length ? `<button class="ghost sm lessonBtn" id="sph">🎤 تمرین گفتاری: بلند بگو</button>` : ''}
       ${practiceUnits().length ? `<button class="ghost sm lessonBtn" id="prh">🔁 وقت داری؟ تمرین آزاد با جمله‌های دیگر</button>` : ''}
       ${u ? `<div class="gbar"><i style="width:${unitProg * 100}%"></i></div>
       <div class="unitTest">${ts.ready ? `<button class="primary" id="utest">📝 آزمون واحد (برای باز شدن واحد بعدی)</button>` : `<span class="sm">🔒 آزمون واحد: ${ts.why}${ts.wait ? ` (${fmtWait(ts.wait)} دیگر)` : ''}</span>`}</div>` : ''}
@@ -1122,6 +1236,7 @@ function renderHome() {
   const ut = document.getElementById('utest'); if (ut) ut.onclick = () => startUnitTest(u);
   const ls = document.getElementById('lsn'); if (ls) ls.onclick = () => { LESSON_ID = null; go('lesson'); };
   const ph = document.getElementById('prh'); if (ph) ph.onclick = practicePick;
+  const sh = document.getElementById('sph'); if (sh) sh.onclick = speakPick;
   checkMilestones();
 }
 
@@ -1131,6 +1246,7 @@ function renderGames() {
     <button class="gcard main" id="place"><span class="gic">🎯</span><div><b>آزمون جایابی</b><small>واحدهای بلد را رد کن و از اولین جایی که نیاز به یادگیری داری شروع کن.</small></div></button>
     <button class="gcard main" id="lvl"><span class="gic">🎴</span><div><b>محک سطح</b><small>تخمین تعداد کلمه‌هایی که واقعاً بلدی، با جریمه‌ی حدس و چک دوباره. ${lvlWait > 0 ? `باز می‌شود تا ${fmtWait(lvlWait)} دیگر.` : 'الان آماده است.'}</small></div></button>
     ${practiceUnits().length ? `<button class="gcard main" id="prc"><span class="gic">🔁</span><div><b>تمرین آزاد درس‌ها</b><small>مبحث هر درس را با جمله‌های دیگر، هر چند بار که بخواهی تمرین کن.</small></div></button>` : ''}
+    ${practiceUnits().length ? `<button class="gcard main" id="spk"><span class="gic">🎤</span><div><b>تمرین گفتاری</b><small>جمله‌های درس را بلند بگو؛ برنامه می‌شنود و کلمه‌های اشتباه را نشان می‌دهد.</small></div></button>` : ''}
     <button class="gcard" id="spd"><span class="gic">⚡</span><div><b>سرعت: درست یا غلط</b><small>۶۰ ثانیه. درست ۱+، غلط ۲−، پس حدس زدن ضرر دارد. بهترین: ${nf(best('speed'))}</small></div></button>
     <button class="gcard" id="mt"><span class="gic">🃏</span><div><b>جفت‌ها</b><small>کارت‌های رو‌به‌پایین؛ هر کلمه را با معنی‌اش جفت کن.</small></div></button>
     <button class="gcard" id="dc"><span class="gic">🎧</span><div><b>دیکته‌ی شنیداری</b><small>۱۰ کلمه می‌شنوی و تایپ می‌کنی. بهترین: ${nf(best('dict'))}/۱۰</small></div></button>
@@ -1143,6 +1259,7 @@ function renderGames() {
   document.getElementById('mt').onclick = matchGame;
   document.getElementById('dc').onclick = dictGame;
   const pr = document.getElementById('prc'); if (pr) pr.onclick = practicePick;
+  const sp = document.getElementById('spk'); if (sp) sp.onclick = speakPick;
 }
 
 function renderGoals() {
