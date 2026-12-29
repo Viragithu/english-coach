@@ -73,9 +73,17 @@ function normalize(s) {
 // کسی که الفبا را در نسخه‌ی قبلی کامل کرده بود به درس اول برنمی‌گردد؛
 // کارت‌های تازه‌ی آن درس‌ها کم‌کم به‌عنوان کارت جدید برایش می‌آیند.
 function migrate(st) {
+  // فقط شش درس پیش از الفبا بخشی از انتقال نسخه‌ی قدیمی بودند.
+  for (const u of STAGES.find(s => s.id === 's0b').units) {
+    if (st.unitPass[u.id]?.migrated !== true) continue;
+    delete st.unitPass[u.id];
+    delete st.achieved.starter;
+  }
   if (st.path === 2) return st;
-  const alphabetDone = ['u1_1', 'u1_2', 'u1_3', 'u1_4', 'u1_5'].every(id => st.unitPass[id]);
-  if (alphabetDone) for (const u of UNITS) if (u.id.startsWith('f0_') && !st.unitPass[u.id]) st.unitPass[u.id] = { t: Date.now(), score: 1, migrated: true };
+  const alphabetDone = STAGES.find(s => s.id === 's1').units.every(u => st.unitPass[u.id]);
+  if (alphabetDone) for (const u of STAGES.find(s => s.id === 's0').units) {
+    if (!st.unitPass[u.id]) st.unitPass[u.id] = { t: Date.now(), score: 1, migrated: true };
+  }
   st.path = 2;
   return st;
 }
@@ -225,7 +233,12 @@ document.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.isComposi
 const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const tokens = s => String(s).replace(/[.,!?]/g, '').split(/\s+/).filter(Boolean);
 // کلمه‌ی جای خالی را در جمله (بعد از esc) با html جایگزین می‌کند
-function markGap(en, gap, html) { return esc(en).replace(new RegExp(`(^|[^A-Za-z’'])${escRe(esc(gap))}(?=[^A-Za-z’']|$)`), (m, p) => p + html); }
+function markGap(en, gap, html, flags) {
+  const re = new RegExp(`(^|[^A-Za-z’'])${escRe(gap)}(?=[^A-Za-z’']|$)`, flags);
+  const match = re.exec(en);
+  if (!match) return esc(en);
+  return esc(en.slice(0, match.index) + match[1]) + html + esc(en.slice(match.index + match[0].length));
+}
 // پررنگ کردن کلمه‌های قاعده در مثال‌ها
 function hl(en, words) {
   if (!words || !words.length) return esc(en);
@@ -256,9 +269,10 @@ function buildQ(type, card, opt = {}) {
     q.mc = false; q.answer = card.en;
     q.prompt = `<div class="big">${esc(card.fa)}</div><div class="hint">انگلیسی‌اش را تایپ کن.</div>`;
   } else if (type === 'cloze') {
+    const example = markGap(card.ex, card.en, '<span class="gap">_____</span>', 'i');
+    if (example === esc(card.ex)) return buildQ('faType', card);
     q.mc = false; q.answer = card.en;
-    const re = new RegExp('(?<![A-Za-z])' + card.en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z])', 'i');
-    q.prompt = `<div class="sent en">${esc(card.ex).replace(re, '<span class="gap">_____</span>')}</div><div class="hint">${esc(card.exFa)}</div><div class="hint">کلمه‌ی جاافتاده را تایپ کن.</div>`;
+    q.prompt = `<div class="sent en">${example}</div><div class="hint">${esc(card.exFa)}</div><div class="hint">کلمه‌ی جاافتاده را تایپ کن.</div>`;
   } else if (type === 'dict') {
     q.mc = false; q.answer = card.en; q.speak = card.en; q.audioOnly = true;
     q.prompt = `<div class="listen">🔊</div><div class="hint">کلمه‌ای را که می‌شنوی تایپ کن.</div>`;
@@ -291,7 +305,7 @@ function buildQ(type, card, opt = {}) {
     if (type === 'hearFa') { q.audioOnly = true; q.prompt = `<div class="listen">🔊</div><div class="hint">گوش کن؛ معنی جمله کدام است؟</div>`; }
     else q.prompt = `<div class="sent en">${esc(card.en)}</div><div class="hint">معنی این جمله کدام است؟</div>`;
   } else if (type === 'trEn') {
-    const pool = (unitOf(card) ? unitOf(card).practice : []).filter(c => c.id !== card.id && c.en !== card.en);
+    const pool = (unitOf(card) ? unitOf(card).practice : []).filter(c => c.id !== card.id && c.en !== card.en && c.fa !== card.fa);
     q.choices = shuffle([card, ...pick(pool, 3)]).map(c => ({ label: c.en, en: true, correct: c.id === card.id }));
     q.prompt = `<div class="big">${esc(card.fa)}</div><div class="hint">انگلیسی درست این جمله کدام است؟</div>`;
   } else if (type === 'correctPick') {
@@ -300,7 +314,7 @@ function buildQ(type, card, opt = {}) {
     q.choices = shuffle([card.en, ...bad]).map(t => ({ label: t, en: true, correct: t === card.en }));
     q.prompt = `<div class="hint">${esc(card.fa)}</div><div class="hint">کدام جمله‌ی انگلیسی درست است؟</div>`;
   } else if (type === 'typeGap') {
-    q.mc = false; q.answer = card.gap;
+    q.mc = false; q.answer = card.gap; q.strict = true;
     q.prompt = `<div class="sent en">${markGap(card.en, card.gap, '<span class="gap">_____</span>')}</div><div class="hint">${esc(card.fa)}</div><div class="hint">کلمه‌ی جاافتاده را تایپ کن.</div>`;
   } else if (type === 'pairHear') {
     const w = opt.which || one(['a', 'b']);
@@ -387,7 +401,7 @@ function renderQ(q, opts) {
     const ti = document.getElementById('ti'); setTimeout(() => ti.focus(), 50);
     document.getElementById('tf').onsubmit = e => {
       e.preventDefault(); if (!ti.value.trim()) return;
-      const r = checkTyped(ti.value, q.answer, opts.lenient);
+      let r = checkTyped(ti.value, q.answer, opts.lenient); if (q.strict && r === 'near') r = 'bad';
       finish({ correct: r !== 'bad', near: r === 'near', typed: ti.value });
     };
     document.onkeydown = null;
@@ -406,14 +420,27 @@ function renderQ(q, opts) {
 
 // ---------- جلسه‌ی تمرین روزانه ----------
 let SES = null;
-function startSession(mini) {
+function dailyOptions() {
   const cap = S.comeback > 0 ? 30 : 150;
-  const due = dueCards();
+  const due = dueCards(), candidates = newCandidates();
+  const newCards = due.length <= cap ? candidates.slice(0, newAllowance()) : [];
+  const L = todayLog(), left = L.ans && !L.met ? Math.max(0, target() - L.ans) : 0;
+  const extra = !due.length && !newCards.length && left
+    ? Object.keys(S.cards).filter(id => CARDS[id] && stateOf(id) === 'review').sort((a, b) => S.cards[a].due - S.cards[b].due)
+    : [];
+  return { cap, due, candidates, newCards, extra, left };
+}
+
+function startSession(mini) {
+  rollover();
+  const { cap, due, newCards, extra, left } = dailyOptions();
   let q = due.slice(0, cap).map(id => ({ id, isNew: false, need: 1, wrong: false, tries: 0 }));
-  let nw = due.length <= cap ? newCandidates().slice(0, newAllowance()).map(c => ({ id: c.id, isNew: true, need: 2, wrong: false, tries: 0 })) : [];
+  let nw = newCards.map(c => ({ id: c.id, isNew: true, need: 2, wrong: false, tries: 0 }));
   if (mini) { q = q.slice(0, 5); nw = q.length >= 5 ? [] : nw.slice(0, Math.min(2, 5 - q.length)); }
+  const bonus = !mini && extra.length > 0;
+  if (bonus) q = Array.from({ length: left }, (_, i) => ({ id: extra[i % extra.length], isNew: false, need: 1, wrong: false, tries: 0 }));
   if (!q.length && !nw.length) { toast('چیزی برای تمرین نمانده. برو سراغ بازی‌ها یا آزمون واحد.'); return; }
-  SES = { queue: q.concat(nw), mini, total: q.length + nw.length, done: 0, ok: 0, first: 0, rev: 0, revOk: 0, newLearned: 0, checked: false, dropped: 0, t0: Date.now() };
+  SES = { queue: q.concat(nw), mini, bonus, total: q.length + nw.length, done: 0, ok: 0, first: 0, rev: 0, revOk: 0, newLearned: 0, checked: false, dropped: 0, t0: Date.now() };
   nextItem();
 }
 
@@ -511,6 +538,7 @@ function renderDialog(u, next) {
   bindQuit(); bindDialog(u); playDialog(u);
   document.getElementById('dgo').onclick = () => { S.seen[u.id] = Date.now(); save(); if ('speechSynthesis' in window) speechSynthesis.cancel(); next(); };
 }
+const lessonNo = u => +String(u.id).replace(/^f0_/, '');
 const lessonUnits = () => { const cur = currentUnit(); return UNITS.filter(u => u.dialog && (S.unitPass[u.id] || u === cur || S.seen[u.id])); };
 let LESSON_ID = null;
 function renderLesson() {
@@ -519,7 +547,7 @@ function renderLesson() {
   if (!u) return go('home');
   const words = u.cards.filter(c => c.type === 'word');
   $app().innerHTML = `<div class="page"><button class="ghost sm" id="back">→ برگشت</button><h2>📖 ${esc(u.title)}</h2>
-    <div class="lessons">${list.map((x, i) => `<button class="chip ${x === u ? 'on' : ''}" data-l="${x.id}">درس ${nf(UNITS.indexOf(x) + 1)}</button>`).join('')}</div>
+    <div class="lessons">${list.map((x, i) => `<button class="chip ${x === u ? 'on' : ''}" data-l="${x.id}">درس ${nf(lessonNo(x))}</button>`).join('')}</div>
     ${u.goal ? `<div class="notice"><b>هدف درس:</b> ${esc(u.goal)}</div>` : ''}
     <section class="box"><div class="hint">گفت‌وگو</div>${dialogHtml(u)}<div class="audio"><button class="ghost" id="pall">🔊 پخش کل گفت‌وگو</button><button class="ghost" id="pslow">🐢 آهسته</button></div></section>
     <section class="box">${ruleBox(u)}</section>
@@ -541,17 +569,19 @@ function afterAnswer(item, card, q, r) {
   const L = todayLog(); L.ans++;
   if (item.tries === 1) {
     L.first++; SES.first++; if (r.correct) { L.firstOk++; SES.ok++; }
-    if (!item.isNew) { L.revFirst++; SES.rev++; if (r.correct) { L.revOk++; SES.revOk++; } }
+    if (!item.isNew && !SES.bonus) { L.revFirst++; SES.rev++; if (r.correct) { L.revOk++; SES.revOk++; } }
   }
   SES.queue.shift();
-  if (r.correct) {
+  if (SES.bonus) SES.done++;
+  else if (r.correct) {
     item.need--;
     if (item.need > 0) reinsert(item); else { finishCard(item, slow || r.near); SES.done++; }
   } else { item.wrong = true; item.need = Math.min(2, item.need + 1); reinsert(item); }
   checkGoal(); save();
   if (r.correct) {
     if (r.near) return showFeedback(card, q, r, 'near');
-    setTimeout(nextItem, q.mc ? 650 : 250);
+    const session = SES;
+    setTimeout(() => { if (SES === session) nextItem(); }, q.mc ? 650 : 250);
     if (!q.mc) flashOk();
   } else showFeedback(card, q, r, 'wrong');
 }
@@ -583,7 +613,7 @@ function showFeedback(card, q, r, kind) {
     <div class="qcard fb ${kind}"><div class="tag">${kind === 'near' ? '✅ قبول، ولی املا دقیق نبود' : '❌ جواب درست'}</div>
     ${r.typed ? `<div class="hint">تو نوشتی: <span class="en strike">${esc(r.typed)}</span></div>` : ''}
     ${why ? `<div class="hint">${why}</div>` : ''}${ans}</div>
-    ${mustType ? `<form id="fix" class="typeform"><input id="fi" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="type: ${esc(card.en)}"><button class="primary">ادامه</button></form><div class="hint center">برای ادامه، کلمه‌ی درست را یک بار تایپ کن. این کارت چند دقیقه‌ی دیگر دوباره می‌آید.</div>`
+    ${mustType ? `<form id="fix" class="typeform"><input id="fi" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="type: ${esc(card.en)}"><button class="primary">ادامه</button></form><div class="hint center">برای ادامه، کلمه‌ی درست را یک بار تایپ کن.${SES.bonus ? '' : ' این کارت چند دقیقه‌ی دیگر دوباره می‌آید.'}</div>`
     : `<button class="primary wide" id="cont">ادامه</button>`}</div>`;
   bindQuit();
   speak(card.type === 'word' || card.type === 'gram' ? card.en : card.type === 'letter' ? card.say : q.speak);
@@ -599,14 +629,15 @@ function sessionSummary() {
   const acc = SES.first ? SES.ok / SES.first : 0, L = todayLog();
   const tomorrow = Object.values(S.cards).filter(c => c.state !== 'new' && c.due <= Date.now() + DAY).length;
   const mins = Math.max(1, Math.round((Date.now() - SES.t0) / 6e4));
-  let msg = acc >= 0.9 ? 'عالی! حافظه‌ات دارد محکم می‌شود.' : acc >= 0.75 ? 'خوب بود. غلط‌ها همان جاهایی‌اند که داری یاد می‌گیری.' : 'امروز سخت بود و این طبیعی است. برنامه سرعت را خودش کم می‌کند تا جا بیفتد.';
+  const { due, newCards, extra, left } = dailyOptions();
+  let msg = SES.bonus ? 'مرور تکمیلی تمام شد.' : acc >= 0.9 ? 'عالی! حافظه‌ات دارد محکم می‌شود.' : acc >= 0.75 ? 'خوب بود. غلط‌ها همان جاهایی‌اند که داری یاد می‌گیری.' : 'امروز سخت بود و این طبیعی است. برنامه سرعت را خودش کم می‌کند تا جا بیفتد.';
   if (SES.mini && !L.met) msg = 'شروع کردی و همین مهم‌ترین قسمت بود. حالا که گرم شدی، یک دور کامل برو؟';
   $app().innerHTML = `<div class="page center">
     <div class="huge">${L.met ? '🎉' : '👍'}</div><h2>جلسه تمام شد</h2><p>${msg}</p>
     <div class="stats3"><div><b>${nf(SES.first)}</b><span>کارت</span></div><div><b>${pct(acc)}</b><span>دقت (اولین جواب)</span></div><div><b>${nf(SES.newLearned)}</b><span>کلمه‌ی جدید</span></div></div>
     <div class="goalbar"><i style="width:${Math.min(100, L.ans / target() * 100)}%"></i><span>هدف امروز: ${nf(Math.min(L.ans, target()))}/${nf(target())}</span></div>
     <p class="hint">${nf(mins)} دقیقه تمرین کردی · فردا حدود ${nf(tomorrow)} کارت برای مرور داری.</p>
-    ${!L.met ? `<button class="primary wide" id="again">یک دور دیگر</button>` : ''}
+    ${!L.met && (due.length || newCards.length || extra.length) ? `<button class="primary wide" id="again">${extra.length ? `مرور تکمیلی · ${nf(left)} پاسخ تا هدف` : 'یک دور دیگر'}</button>` : ''}
     <button class="ghost wide" id="home">برگشت به خانه</button></div>`;
   SES = null;
   const ag = document.getElementById('again'); if (ag) ag.onclick = () => startSession(false);
@@ -928,12 +959,13 @@ function dictGame() {
 // روی برنامه‌ی مرور، هدف روزانه و آزمون‌ها اثری ندارد؛ فقط تعدادش ثبت می‌شود.
 const practiceUnits = () => lessonUnits().filter(u => u.practice && u.practice.length);
 function practicePick() {
+  leaveRound();
   const list = practiceUnits(), cur = currentUnit(), n = S.practice[dayKey()] || 0;
   if (!list.length) return go('games');
   $app().innerHTML = `<div class="page"><button class="ghost sm" id="back">→ برگشت</button><h2>🔁 تمرین آزاد</h2>
     <p class="hint">هر وقت وقت داشتی، مبحث یک درس را با جمله‌های دیگر تمرین کن. هر دور ۱۰ جمله است و هر چند بار بخواهی می‌توانی تکرار کنی. این تمرین روی برنامه‌ی مرور و آزمون‌ها اثری ندارد.</p>
     ${n ? `<div class="notice">امروز ${nf(n)} جمله تمرین آزاد کرده‌ای. 👏</div>` : ''}
-    ${list.slice().reverse().map(u => `<button class="gcard" data-p="${u.id}"><span class="gic">${u === cur ? '⭐' : '📐'}</span><div><b>درس ${nf(UNITS.indexOf(u) + 1)}: ${esc(u.title)}</b><small>${u.rule ? esc(u.rule.title) : ''}${u === cur ? ' · درس فعلی' : ''}</small></div></button>`).join('')}
+    ${list.slice().reverse().map(u => `<button class="gcard" data-p="${u.id}"><span class="gic">${u === cur ? '⭐' : '📐'}</span><div><b>درس ${nf(lessonNo(u))}: ${esc(u.title)}</b><small>${u.rule ? esc(u.rule.title) : ''}${u === cur ? ' · درس فعلی' : ''}</small></div></button>`).join('')}
   </div>${nav()}`;
   bindNav();
   document.getElementById('back').onclick = () => go('games');
@@ -945,6 +977,7 @@ const PRACTICE_MODES = [
   ['type', '⌨️', 'تایپی', 'کلمه‌ی جاافتاده را تایپ کن (بعد از قبولی الفبا)'],
 ];
 function practiceMode(u) {
+  leaveRound();
   $app().innerHTML = `<div class="page"><button class="ghost sm" id="back">→ برگشت</button><h2>🔁 ${esc(u.title)}</h2>
     <p class="hint">چه جور تمرین کنیم؟ ${nf(u.practice.length)} جمله‌ی مختلف در این درس هست و هر دور ۱۰ تای آن را قاطی می‌کند.</p>
     ${PRACTICE_MODES.map(m => `<button class="gcard" data-m="${m[0]}"><span class="gic">${m[1]}</span><div><b>${m[2]}</b><small>${m[3]}</small></div></button>`).join('')}</div>${nav()}`;
@@ -953,11 +986,12 @@ function practiceMode(u) {
   document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => practiceRound(u, b.dataset.m));
 }
 function practiceRound(u, mode = 'mix') {
+  leaveRound(); const ep = EPOCH;
   const qs = pick(u.practice, 10).map(card => ({ card, wrong: false }));
   const typing = canTypeEnglish(qs[0].card);
   const kinds = c => {
     // «a coffee» و «some coffee» هر دو درست‌اند؛ پس گزینه‌ی a/some را به‌عنوان غلط نمی‌گذاریم
-    const g = !!c.gap && !(/^an?$/i.test(c.gap) && c.opts.includes('some')), m = {
+    const g = !!c.gap && !(/^(an?|some)$/i.test(c.gap) && c.opts.some(o => /^(an?|some)$/i.test(o))), m = {
       mix: ['build', 'hearBuild', 'trFa', 'hearFa', 'trEn', ...(g ? ['gapPick', 'correctPick', ...(typing ? ['typeGap'] : [])] : [])],
       build: ['build', 'hearBuild'],
       listen: ['hearBuild', 'hearFa'],
@@ -971,12 +1005,14 @@ function practiceRound(u, mode = 'mix') {
   const head = () => `<div class="shead"><button class="ghost sm" id="quit">✕ خروج</button><span class="sm">🔁 ${esc(u.title)}</span><span class="sm">${nf(Math.min(i + 1, qs.length))}/${nf(qs.length)}</span></div>`;
   const bindQ = () => { const b = document.getElementById('quit'); if (b) b.onclick = () => { ACTIVE = null; clearTimer(); practicePick(); }; };
   const step = () => {
+    if (ep !== EPOCH) return;
     if (i >= qs.length) return done();
     const it = qs[i], c = it.card;
     const opts = kinds(c).filter(t => t !== last), type = it.wrong ? 'build' : one(opts.length ? opts : kinds(c));
     last = type;
     const q = buildQ(type, c);
     renderQ(q, { head: head(), onAnswer: r => {
+      if (ep !== EPOCH) return;
       const k = dayKey(); S.practice[k] = (S.practice[k] || 0) + 1; save();
       if (r.correct) { if (!it.wrong) ok++; flashOk(); i++; setTimeout(step, 450); return; }
       if (!it.wrong) qs.push({ card: c, wrong: true }); // جمله‌ی غلط آخر دور دوباره می‌آید
@@ -1016,34 +1052,41 @@ function practiceRound(u, mode = 'mix') {
 
 
 // ---------- تمرین گفتاری: جمله را بلند بگو؛ تشخیص گفتار مرورگر بررسی می‌کند ----------
-// روی برنامه‌ی مرور و آزمون‌ها اثری ندارد. اگر مرورگر تشخیص گفتار نداشته باشد، خودارزیابی می‌شود (و جدا گفته می‌شود).
+// روی برنامه‌ی مرور و آزمون‌ها اثری ندارد. اگر تشخیص گفتار در دسترس نباشد، می‌شود با خودارزیابی ادامه داد.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const CONTR = { 'i’m': 'i am', 'you’re': 'you are', 'we’re': 'we are', 'they’re': 'they are', 'he’s': 'he is', 'she’s': 'she is', 'it’s': 'it is', 'that’s': 'that is', 'what’s': 'what is', 'where’s': 'where is', 'how’s': 'how is', 'there’s': 'there is', 'let’s': 'let us',
-  'i’d': 'i would', 'i’ll': 'i will', 'don’t': 'do not', 'doesn’t': 'does not', 'didn’t': 'did not', 'can’t': 'cannot', 'isn’t': 'is not', 'aren’t': 'are not', 'wasn’t': 'was not', 'weren’t': 'were not', 'won’t': 'will not', 'haven’t': 'have not' };
-const spWords = t => String(t).toLowerCase().replace(/['’]/g, '’').replace(/[^a-z0-9’\s]/g, ' ').split(/\s+/).filter(Boolean).map(w => CONTR[w] || w).join(' ').replace(/\bcan not\b/g, 'cannot').split(' ').filter(Boolean);
-// بهترین هم‌ترازی کلمه‌ها (LCS): کدام کلمه‌های هدف گفته شد؟
+  'i’d': 'i would', 'i’ll': 'i will', 'don’t': 'do not', 'doesn’t': 'does not', 'didn’t': 'did not', 'can’t': 'cannot', 'isn’t': 'is not', 'aren’t': 'are not', 'wasn’t': 'was not', 'weren’t': 'were not', 'won’t': 'will not', 'haven’t': 'have not', 'hasn’t': 'has not', 'hadn’t': 'had not', 'i’ve': 'i have', 'we’ll': 'we will', 'you’ll': 'you will', 'she’ll': 'she will', 'he’ll': 'he will', 'couldn’t': 'could not', 'wouldn’t': 'would not', 'shouldn’t': 'should not', 'who’s': 'who is', 'here’s': 'here is', 'you’ve': 'you have', 'we’ve': 'we have', 'they’ve': 'they have' };
+const NUMW = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const spWords = t => String(t).toLowerCase().replace(/\b(10|[0-9])\b/g, d => ' ' + NUMW[+d] + ' ').replace(/['’]/g, '’').replace(/[^a-z0-9’\s]/g, ' ').split(/\s+/).filter(Boolean).map(w => CONTR[w] || w).join(' ').replace(/\bcan not\b/g, 'cannot').split(' ').filter(Boolean);
+const NEGATION = new Set(['not', 'no', 'cannot', 'never', 'neither', 'nor', 'none', 'nothing', 'nobody', 'nowhere', 'without']);
+const spNegation = words => words.flatMap((w, i) => NEGATION.has(w) ? [w + ' ' + (words[i + 1] || '')] : []).join('|');
+// هم‌ترازی برای بازخورد است. امتیاز، کلمه‌های کم‌شده، عوض‌شده و اضافه را می‌سنجد.
 function spScore(target, heard) {
   const a = spWords(target), b = spWords(heard), dp = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0));
   for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
   const hit = new Set(); let i = a.length, j = b.length;
   while (i > 0 && j > 0) { if (a[i - 1] === b[j - 1]) { hit.add(i - 1); i--; j--; } else if (dp[i - 1][j] >= dp[i][j - 1]) i--; else j--; }
-  return { score: a.length ? hit.size / a.length : 0, words: a, hit };
+  const negationChanged = spNegation(a) !== spNegation(b);
+  const score = a.length && !negationChanged ? Math.max(0, 1 - lev(a, b) / a.length) : 0;
+  return { score, words: a, hit, negationChanged };
 }
 const spCount = () => (S.speak && S.speak[dayKey()]) || 0;
 function speakPick() {
+  leaveRound();
   const list = practiceUnits(), cur = currentUnit();
   if (!list.length) return go('games');
   $app().innerHTML = `<div class="page"><button class="ghost sm" id="back">→ برگشت</button><h2>🎤 تمرین گفتاری</h2>
     <p class="hint">جمله‌های هر درس را بلند بگو. برنامه می‌شنود و می‌گوید کدام کلمه‌ها را درست گفتی. هر دور ۸ جمله است.</p>
     ${SR ? '' : '<div class="notice bad">مرورگر تو تشخیص گفتار ندارد (در کروم اندروید یا دسکتاپ کار می‌کند). این‌جا خودت قضاوت می‌کنی و فقط تمرین حساب می‌شود، نه بررسی واقعی.</div>'}
     ${spCount() ? `<div class="notice">امروز ${nf(spCount())} جمله بلند گفته‌ای. 👏</div>` : ''}
-    ${list.slice().reverse().map(u => `<button class="gcard" data-p="${u.id}"><span class="gic">${u === cur ? '⭐' : '🎤'}</span><div><b>درس ${nf(UNITS.indexOf(u) + 1)}: ${esc(u.title)}</b><small>${u === cur ? 'درس فعلی' : ''}</small></div></button>`).join('')}
+    ${list.slice().reverse().map(u => `<button class="gcard" data-p="${u.id}"><span class="gic">${u === cur ? '⭐' : '🎤'}</span><div><b>درس ${nf(lessonNo(u))}: ${esc(u.title)}</b><small>${u === cur ? 'درس فعلی' : ''}</small></div></button>`).join('')}
   </div>${nav()}`;
   bindNav();
   document.getElementById('back').onclick = () => go('games');
   document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => speakMode(UNITS.find(x => x.id === b.dataset.p)));
 }
 function speakMode(u) {
+  leaveRound();
   $app().innerHTML = `<div class="page"><button class="ghost sm" id="back">→ برگشت</button><h2>🎤 ${esc(u.title)}</h2>
     <button class="gcard main" data-m="repeat"><span class="gic">🗣</span><div><b>تکرار کن</b><small>جمله را می‌بینی و می‌شنوی، بعد خودت می‌گویی. برای شروع بهتر است.</small></div></button>
     <button class="gcard" data-m="say"><span class="gic">💬</span><div><b>خودت بگو</b><small>فقط معنی فارسی را می‌بینی و جمله‌ی انگلیسی را از حفظ می‌گویی. نشانه گرفتن ممکن است ولی حساب «بی‌نشانه» نمی‌شود.</small></div></button></div>${nav()}`;
@@ -1052,71 +1095,144 @@ function speakMode(u) {
   document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => speakRound(u, b.dataset.m));
 }
 function speakRound(u, mode) {
+  leaveRound(); const ep = EPOCH;
   const qs = pick(u.practice, 8).map(card => ({ card, wrong: false })), total = qs.length;
-  let i = 0, clean = 0, tries = 0, hinted = false, rec = null;
-  const stopRec = () => { if (rec) { try { rec.abort(); } catch (e) {} rec = null; } };
+  let i = 0, clean = 0, tries = 0, hinted = false, rec = null, self = !SR;
+  const stopRec = () => {
+    const active = rec;
+    rec = null;
+    if (SPK_REC === active) SPK_REC = null;
+    if (active) { try { active.abort(); } catch (e) {} }
+  };
   const head = () => `<div class="shead"><button class="ghost sm" id="quit">✕ خروج</button><span class="sm">🎤 ${esc(u.title)}</span><span class="sm">${nf(Math.min(i + 1, qs.length))}/${nf(qs.length)}</span></div>`;
-  const bindQuit = () => { const b = document.getElementById('quit'); if (b) b.onclick = () => { stopRec(); speechSynthesis.cancel(); speakPick(); }; };
-  const mark = c => { // ثبت تمرین
+  const bindQuit = () => { document.getElementById('quit').onclick = () => { stopRec(); window.speechSynthesis?.cancel(); speakPick(); }; };
+  const mark = () => {
+    if (qs[i].wrong) return;
     if (!S.speak) S.speak = {}; const k = dayKey(); S.speak[k] = (S.speak[k] || 0) + 1; save();
   };
   const step = () => {
+    if (ep !== EPOCH) return;
     stopRec(); tries = 0; hinted = false;
     if (i >= qs.length) return done();
     const c = qs[i].card, show = mode === 'repeat' || qs[i].wrong;
     $app().innerHTML = `<div class="qwrap">${head()}<div class="qcard">
       <div class="big">${esc(c.fa)}</div>
       <div class="sent en" id="en" style="${show ? '' : 'display:none'}">${esc(c.en)}</div>
-      <div class="hint" id="msg">${show ? 'اول گوش بده، بعد با صدای بلند بگو.' : 'جمله را به انگلیسی بگو.'}</div>
+      <div class="hint" id="msg" role="status">${self ? 'جمله را بلند بگو و بعد خودت جوابت را بررسی کن.' : show ? 'اول گوش بده، بعد با صدای بلند بگو.' : 'جمله را به انگلیسی بگو.'}</div>
       <div class="audio"><button class="ghost" id="lis" style="${show ? '' : 'display:none'}">🔊 بشنو</button><button class="ghost" id="slw" style="${show ? '' : 'display:none'}">🐢 آهسته</button>${show ? '' : '<button class="ghost" id="hnt">💡 نشانه</button>'}</div>
-      ${SR ? `<div class="audio"><button class="primary" id="mic">🎤 بگو</button></div>` : `<div class="audio"><button class="primary" id="shw">بلند گفتم؛ جواب را نشان بده</button></div>`}
+      <div class="audio" id="spactions"></div>
     </div></div>${nav()}`;
     bindNav(); bindQuit();
-    const msg = document.getElementById('msg'), enEl = document.getElementById('en');
+    const msg = document.getElementById('msg'), enEl = document.getElementById('en'), actions = document.getElementById('spactions');
     const reveal = () => { enEl.style.display = ''; ['lis', 'slw'].forEach(id => { const b = document.getElementById(id); if (b) b.style.display = ''; }); const h = document.getElementById('hnt'); if (h) h.remove(); };
     const lis = document.getElementById('lis'); if (lis) { lis.onclick = () => speak(c.en); document.getElementById('slw').onclick = () => speak(c.en, true); }
     const hnt = document.getElementById('hnt'); if (hnt) hnt.onclick = () => { hinted = true; reveal(); speak(c.en); };
-    if (show) setTimeout(() => speak(c.en), 250);
-    if (!SR) { document.getElementById('shw').onclick = () => selfCheck(c); return; }
-    const mic = document.getElementById('mic');
-    mic.onclick = () => {
-      speechSynthesis.cancel(); stopRec();
-      rec = new SR(); rec.lang = 'en-US'; rec.maxAlternatives = 5; rec.interimResults = false; rec.continuous = false;
-      let got = false;
-      mic.disabled = true; mic.textContent = '🔴 گوش می‌دهم…'; msg.textContent = 'بگو…';
-      rec.onresult = e => { got = true; const alts = [...e.results[0]].map(a => a.transcript); evaluate(c, alts); };
-      rec.onerror = e => { got = true; mic.disabled = false; mic.textContent = '🎤 دوباره بگو';
-        msg.textContent = e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'اجازه‌ی میکروفون داده نشده. در تنظیمات مرورگر میکروفون را برای این سایت باز کن.' : e.error === 'no-speech' ? 'صدایی نشنیدم. نزدیک‌تر و واضح‌تر بگو.' : e.error === 'network' ? 'تشخیص گفتار اینترنت می‌خواهد.' : 'مشکلی پیش آمد؛ دوباره امتحان کن.'; };
-      rec.onend = () => { if (!got) { mic.disabled = false; mic.textContent = '🎤 دوباره بگو'; msg.textContent = 'چیزی دریافت نشد. دوباره بگو.'; } };
-      try { rec.start(); } catch (e) { mic.disabled = false; mic.textContent = '🎤 بگو'; }
+    let started = false;
+    if (show) setTimeout(() => { if (ep === EPOCH && enEl.isConnected && !started) speak(c.en); }, 250);
+    const selfPrompt = () => {
+      actions.innerHTML = '<button class="primary" id="shw">بلند گفتم؛ جواب را نشان بده</button>';
+      document.getElementById('shw').onclick = () => selfCheck(c);
     };
-    const evaluate = (c, alts) => {
+    if (self) return selfPrompt();
+    actions.innerHTML = '<button class="primary" id="mic">🎤 بگو</button><button class="ghost" id="self" hidden>ادامه با خودارزیابی</button>';
+    const mic = document.getElementById('mic');
+    const fallback = document.getElementById('self');
+    const retry = message => {
+      mic.disabled = false;
+      mic.textContent = '🎤 دوباره بگو';
+      fallback.hidden = false;
+      msg.textContent = message;
+    };
+    fallback.onclick = () => {
+      stopRec();
+      self = true;
+      msg.textContent = 'جمله را بلند بگو و بعد خودت جوابت را بررسی کن.';
+      selfPrompt();
+    };
+    mic.onclick = () => {
+      started = true;
+      window.speechSynthesis?.cancel();
+      stopRec();
+      try {
+        const recognition = new SR();
+        rec = SPK_REC = recognition;
+        recognition.lang = 'en-US';
+        recognition.maxAlternatives = 5;
+        recognition.interimResults = false;
+        recognition.continuous = false;
+        let settled = false;
+        const current = () => ep === EPOCH && rec === recognition && !settled;
+        recognition.onresult = e => {
+          if (!current()) return;
+          settled = true;
+          const alts = Array.from(e.results[e.resultIndex || 0] || [], a => a.transcript).filter(Boolean);
+          if (alts.length) evaluate(alts);
+          else retry('چیزی دریافت نشد. دوباره بگو.');
+        };
+        recognition.onerror = e => {
+          if (!current()) return;
+          settled = true;
+          const messages = {
+            'not-allowed': 'اجازهٔ میکروفون داده نشده. می‌توانی آن را در تنظیمات مرورگر فعال کنی.',
+            'service-not-allowed': 'سرویس تشخیص گفتار اجازهٔ اجرا ندارد.',
+            'audio-capture': 'میکروفونی در دسترس نیست.',
+            'no-speech': 'صدایی نشنیدم. نزدیک‌تر و واضح‌تر بگو.',
+            network: 'ارتباط با سرویس تشخیص گفتار برقرار نشد.',
+          };
+          retry(messages[e.error] || 'تشخیص گفتار انجام نشد. دوباره امتحان کن.');
+        };
+        recognition.onend = () => {
+          if (current()) retry('چیزی دریافت نشد. دوباره بگو.');
+          if (rec === recognition) rec = SPK_REC = null;
+        };
+        mic.disabled = true;
+        fallback.hidden = true;
+        mic.textContent = '🔴 گوش می‌دهم…';
+        msg.textContent = 'بگو…';
+        recognition.start();
+      } catch (e) {
+        stopRec();
+        retry('میکروفون باز نشد. دوباره امتحان کن یا خودارزیابی را بزن.');
+      }
+    };
+    const evaluate = alts => {
       const best = alts.map(t => ({ t, r: spScore(c.en, t) })).sort((a, b) => b.r.score - a.r.score)[0];
       const need = best.r.words.length <= 3 ? 1 : 0.8;
       if (best.r.score >= need) {
-        mark(c); if (tries === 0 && !hinted && !qs[i].wrong) clean++;
+        mark(); if (tries === 0 && !hinted && !qs[i].wrong) clean++;
         flashOk(); $app().querySelector('.qcard').insertAdjacentHTML('beforeend', `<div class="hint">✅ درست گفتی: <span class="en">${esc(best.t)}</span></div>`);
-        setTimeout(() => { i++; step(); }, 900); return;
+        setTimeout(() => { i++; step(); }, 900); return; // step() ignores a round that was left
       }
       tries++;
       const words = best.r.words.map((w, k) => best.r.hit.has(k) ? `<span class="en">${esc(w)}</span>` : `<b class="hl en">${esc(w)}</b>`).join(' ');
       mic.disabled = false; mic.textContent = '🎤 دوباره بگو';
-      msg.innerHTML = `شنیدم: «<span class="en">${esc(best.t)}</span>»<br>کلمه‌های پررنگ را نگفتی یا اشتباه گفتی:<br>${words}`;
+      const feedback = best.r.negationChanged ? 'مثبت یا منفی بودن جمله را با جواب مقایسه کن.'
+        : best.r.hit.size === best.r.words.length ? 'چند کلمهٔ اضافه شنیدم. با جملهٔ نمونه مقایسه کن.'
+        : `کلمه‌های پررنگ را دوباره بررسی کن:<br>${words}`;
+      msg.innerHTML = `شنیدم: «<span class="en">${esc(best.t)}</span>»<br>${feedback}`;
       reveal(); hinted = true;
-      if (tries >= 3) { mark(c); if (!qs[i].wrong) qs.push({ card: c, wrong: true }); msg.innerHTML += '<br>۳ بار شد؛ آخر دور دوباره می‌آید.'; mic.remove(); lisNext(); }
+      if (tries >= 3) {
+        mark();
+        if (!qs[i].wrong) {
+          qs.push({ card: c, wrong: true });
+          msg.innerHTML += '<br>این جمله آخر دور دوباره می‌آید.';
+        }
+        actions.innerHTML = '<button class="primary" id="nx">ادامه</button>';
+        document.getElementById('nx').onclick = () => { i++; step(); };
+        speak(c.en);
+      }
     };
-    const lisNext = () => { const a = document.querySelector('.qcard .audio:last-child'); a.innerHTML = '<button class="primary" id="nx">ادامه</button>'; document.getElementById('nx').onclick = () => { i++; step(); }; speak(c.en); };
   };
   const selfCheck = c => {
     const enEl = document.getElementById('en'); enEl.style.display = ''; speak(c.en);
-    document.querySelector('.qcard .audio:last-child').innerHTML = '<button class="primary" id="yes">درست گفتم</button><button class="ghost" id="no">نه، اشتباه بود</button>';
-    document.getElementById('yes').onclick = () => { mark(c); i++; step(); };
-    document.getElementById('no').onclick = () => { mark(c); if (!qs[i].wrong) qs.push({ card: c, wrong: true }); i++; step(); };
+    document.getElementById('spactions').innerHTML = '<button class="primary" id="yes">درست گفتم</button><button class="ghost" id="no">نه، اشتباه بود</button>';
+    document.getElementById('yes').onclick = () => { mark(); i++; step(); };
+    document.getElementById('no').onclick = () => { mark(); if (!qs[i].wrong) qs.push({ card: c, wrong: true }); i++; step(); };
   };
   const done = () => {
     stopRec();
-    $app().innerHTML = `<div class="page center"><div class="huge">${SR ? (clean >= total * 0.8 ? '🌟' : '👍') : '🎤'}</div><h2>${SR ? `${nf(clean)} از ${nf(total)} جمله بار اول و بی‌نشانه درست` : 'دور تمام شد'}</h2>
-      ${SR ? '' : '<p class="hint">این دور خودارزیابی بود و بررسی واقعی نشد.</p>'}
+    $app().innerHTML = `<div class="page center"><div class="huge">${self ? '🎤' : clean >= total * 0.8 ? '🌟' : '👍'}</div><h2>${self ? 'دور تمام شد' : `${nf(clean)} از ${nf(total)} جمله بار اول و بی‌نشانه درست`}</h2>
+      ${self ? `<p class="hint">${SR ? `تشخیص گفتار: ${nf(clean)} پاسخ درست در تلاش اول و بی‌نشانه. ادامهٔ دور با خودارزیابی انجام شد.` : 'این دور با خودارزیابی انجام شد.'}</p>` : ''}
       <p class="hint">امروز روی هم ${nf(spCount())} جمله بلند گفته‌ای.</p>
       <button class="primary wide" id="again">🎤 یک دور دیگر</button><button class="ghost wide" id="other">درس دیگر</button></div>${nav()}`;
     bindNav();
@@ -1159,7 +1275,9 @@ const goalRow = ({ m, a, b }) => `<div class="goal"><span class="gi">${m.icon}</
 
 // ---------- صفحه‌ها ----------
 let VIEW = 'home';
-function go(v) { VIEW = v; ACTIVE = null; clearTimer(); document.onkeydown = null; if ('speechSynthesis' in window) speechSynthesis.cancel(); render(); window.scrollTo(0, 0); }
+let EPOCH = 0, SPK_REC = null;
+const leaveRound = () => { EPOCH++; document.onkeydown = null; if (SPK_REC) { try { SPK_REC.abort(); } catch (e) {} SPK_REC = null; } };
+function go(v) { leaveRound(); VIEW = v; ACTIVE = null; clearTimer(); document.onkeydown = null; if ('speechSynthesis' in window) speechSynthesis.cancel(); render(); window.scrollTo(0, 0); }
 function nav() {
   const items = [['home', '🏠', 'خانه'], ['games', '🎴', 'بازی و محک'], ['goals', '🎯', 'اهداف'], ['rules', '📜', 'قوانین']];
   return `<nav class="nav">${items.map(([k, i, t]) => `<button class="${VIEW === k ? 'on' : ''}" data-v="${k}"><span>${i}</span>${t}</button>`).join('')}</nav>`;
@@ -1176,13 +1294,16 @@ function render() {
 }
 
 function weekStrip() {
-  let h = '';
+  let h = '', practiced = 0, completed = 0;
   for (let i = 6; i >= 0; i--) {
     const k = addDays(dayKey(), -i), L = S.log[k], d = keyDate(k);
+    if (L?.ans > 0) practiced++;
+    if (L?.met) completed++;
     const cls = L && L.met ? 'met' : L && L.frozen ? 'frozen' : L && L.ans ? 'part' : i === 0 ? 'today' : 'miss';
-    h += `<div class="wd ${cls}"><i>${L && L.met ? '✓' : L && L.frozen ? '❄' : ''}</i><span>${WEEKDAYS[d.getDay()].slice(0, 1)}</span></div>`;
+    const weekday = WEEKDAYS[d.getDay()], status = L?.met ? 'هدف کامل' : L?.ans ? `${nf(L.ans)} پاسخ` : 'بدون تمرین';
+    h += `<div class="wd ${cls}" title="${weekday}، ${status}"><i>${L && L.met ? '✓' : L && L.frozen ? '❄' : ''}</i><span>${weekday.slice(0, 1)}</span></div>`;
   }
-  return `<div class="week">${h}</div>`;
+  return `<div class="week">${h}</div><div class="hint">${nf(practiced)} روز تمرین · ✓ ${nf(completed)} روز با هدف کامل</div>`;
 }
 
 function coachMsg() {
@@ -1197,21 +1318,23 @@ function coachMsg() {
 
 function renderHome() {
   rollover();
-  const L = todayLog(), due = dueCards(), cap = S.comeback > 0 ? 30 : 150;
-  const nNew = due.length <= cap ? Math.min(newCandidates().length, newAllowance()) : 0;
+  const L = todayLog(), { due, cap, candidates, newCards, extra, left } = dailyOptions();
+  const nNew = newCards.length, regular = due.length || nNew;
   const u = currentUnit(), ts = u ? unitTestStatus(u) : null;
   const s = streak(), acc = recentAcc(), lastLvl = validTests().slice(-1)[0];
   const msg = coachMsg(), r = Math.min(1, L.ans / target());
-  const unitPos = u ? `${esc(u.stage.title)} · واحد ${nf(UNITS.indexOf(u) + 1)} از ${nf(UNITS.length)}: <b>${esc(u.title)}</b>` : 'همه‌ی واحدهای موجود تمام شده! 🎉';
+  const unitPos = u ? `${esc(u.stage.title)} · ${u.id.startsWith('f0_') ? `درس ${nf(lessonNo(u))} از ${nf(UNITS.filter(x => x.id.startsWith('f0_')).length)}` : `واحد ${nf(u.stage.units.indexOf(u) + 1)} از ${nf(u.stage.units.length)}`}: <b>${esc(u.title)}</b>` : 'همه‌ی واحدهای موجود تمام شده! 🎉';
   const unitProg = u ? u.cards.filter(c => stateOf(c.id) !== 'new').length / u.cards.length : 1;
-  const reason = nNew === 0 && newCandidates().length ? (due.length > cap ? 'اول باید مرورهای عقب‌افتاده تمام شوند.' : newReason() || (todayLog().newc ? 'سهم کلمه‌ی جدید امروز تمام شد.' : '')) : '';
+  const reason = !nNew && candidates.length ? (due.length > cap ? 'اول باید مرورهای عقب‌افتاده تمام شوند.' : newReason() || (L.newc ? 'سهم کارت جدید امروز تمام شد.' : '')) : '';
   $app().innerHTML = `<div class="page">
-    <header class="top"><div class="streak">🔥 <b>${nf(s)}</b> روز ${S.freezes ? `<span class="fz">❄️×${nf(S.freezes)}</span>` : ''}</div>
+    <header class="top"><div><div class="streak">🔥 <b>${nf(s)}</b> روز ${S.freezes ? `<span class="fz">❄️×${nf(S.freezes)}</span>` : ''}</div><div class="hint">رکورد هدف روزانه</div></div>
       <div class="ring" style="--p:${r * 360}deg"><div><b>${nf(Math.min(L.ans, target()))}</b><span>/${nf(target())}</span></div></div></header>
     <div class="coach ${msg.cls}">${msg.t}</div>
-    <button class="primary wide hero" id="start" ${!due.length && !nNew ? 'disabled' : ''}>
-      ${due.length || nNew ? `▶ تمرین امروز<small>${nf(Math.min(due.length, cap))} مرور${nNew ? ` + ${nf(nNew)} کارت جدید` : ''}</small>` : '✓ فعلاً کارتی برای تمرین نیست<small>برو سراغ بازی‌ها یا آزمون واحد</small>'}</button>
-    ${due.length || nNew ? '<button class="ghost wide" id="mini">⏱ فقط ۲ دقیقه (۵ کارت)</button>' : ''}
+    <button class="primary wide hero" id="start" ${!regular && !extra.length ? 'disabled' : ''}>
+      ${regular ? `▶ تمرین امروز<small>${nf(Math.min(due.length, cap))} مرور${nNew ? ` + ${nf(nNew)} کارت جدید` : ''}</small>`
+        : extra.length ? `▶ مرور تکمیلی<small>${nf(left)} پاسخ تا هدف امروز، با کارت‌های قبلی</small>`
+        : `✓ فعلاً کارتی برای تمرین نیست<small>${ts?.ready ? 'آزمون واحد آماده است' : 'می‌توانی سراغ تمرین آزاد یا بازی‌ها بروی'}</small>`}</button>
+    ${regular ? '<button class="ghost wide" id="mini">⏱ فقط ۲ دقیقه (۵ کارت)</button>' : ''}
     ${reason ? `<div class="hint center">${reason}</div>` : ''}
     <section class="box"><div class="hint">کجای مسیری؟</div><div>${unitPos}</div>
       ${lessonUnits().length ? `<button class="ghost sm lessonBtn" id="lsn">📖 متن درس‌ها: گفت‌وگو، قاعده و کلمه‌ها</button>` : ''}
