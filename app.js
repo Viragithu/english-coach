@@ -1481,6 +1481,7 @@ function renderRecentDeck(cards = recentPracticeCards()) {
   document.getElementById('deck-recent-items').innerHTML = deckOfferRows([...sentences.slice(0, 10), ...words.slice(0, 10)]);
 }
 
+const refreshView = () => VIEW === 'home' ? renderHome() : renderLeitner();
 function renderDeckSuggestions() {
   const panel = document.getElementById('deck-suggestions');
   if (!panel) return;
@@ -1495,8 +1496,13 @@ function renderDeckSuggestions() {
   const addAll = document.getElementById('deck-add-all');
   if (addAll) addAll.onclick = () => {
     const count = cards.filter(addDeckCard).length;
-    renderLeitner();
+    refreshView();
     if (count) toast(`${nf(count)} کارت به جعبه اضافه شد.`);
+  };
+  if (VIEW === 'home') panel.onclick = e => {
+    const button = e.target.closest('[data-deck-add]');
+    const card = button && deckCard(button.dataset.deckAdd);
+    if (card && addDeckCard(card)) { refreshView(); toast('کارت اضافه شد و آمادهٔ مرور است.'); }
   };
 }
 
@@ -1720,6 +1726,7 @@ function renderHome() {
     ${regular ? '<button class="ghost wide" id="mini">⏱ فقط ۲ دقیقه (۵ کارت)</button>' : ''}
     ${reason ? `<div class="hint center">${reason}</div>` : ''}
     ${dueCards().length ? `<button class="primary wide" id="home-deck">🗂️ ${nf(dueCards().length)} کارت لایتنر آمادهٔ مرور است</button>` : ''}
+    <section class="box deck-list" id="deck-suggestions"></section>
     <button class="ghost wide" id="home-words">💬 یادگیری واژه‌ها</button>
     <section class="box"><div class="hint">کجای مسیری؟</div><div>${unitPos}</div>
       ${lessonUnits().length ? `<button class="ghost sm lessonBtn" id="lsn">📖 متن درس‌ها: گفت‌وگو، قاعده و کلمه‌ها</button>` : ''}
@@ -1742,6 +1749,7 @@ function renderHome() {
   const st = document.getElementById('start'); if (st) st.onclick = () => startSession(false);
   const mi = document.getElementById('mini'); if (mi) mi.onclick = () => startSession(true);
   document.getElementById('home-words').onclick = openWordStudy;
+  renderDeckSuggestions();
   const hd = document.getElementById('home-deck'); if (hd) hd.onclick = () => go('leitner');
   const ut = document.getElementById('utest'); if (ut) ut.onclick = () => startUnitTest(u);
   const ls = document.getElementById('lsn'); if (ls) ls.onclick = () => { LESSON_ID = null; go('lesson'); };
