@@ -1078,21 +1078,26 @@ function practiceRound(u, mode = 'mix') {
       if (ep !== EPOCH) return;
       const k = dayKey(); S.practice[k] = (S.practice[k] || 0) + 1;
       if (!it.wrong) S.practiceDeck[c.id] = { t: Date.now(), missed: !r.correct };
+      const added = !it.wrong && addDeckCard(c); // هر جملهٔ تازه‌ای که تمرین می‌کنی وارد جعبه می‌شود
       save();
-      if (r.correct) { if (!it.wrong) ok++; flashOk(); i++; setTimeout(step, 450); return; }
+      if (r.correct) {
+        if (!it.wrong) ok++;
+        if (added) toast('✅ درست بود. این جمله برای مرور به لایتنر اضافه شد.');
+        flashOk(); i++; setTimeout(step, added ? 1400 : 450); return;
+      }
       if (!it.wrong) qs.push({ card: c, wrong: true }); // جمله‌ی غلط آخر دور دوباره می‌آید
-      fb(c, r);
+      fb(c, r, added);
     } });
     bindQ();
   };
-  const fb = (c, r) => {
+  const fb = (c, r, added) => {
     const why = r.left ? 'از صفحه بیرون رفتی.' : r.idk ? 'اشکالی ندارد؛ آخر همین دور دوباره می‌آید.' : 'آخر همین دور دوباره می‌آید.';
     const saved = inDeck(c);
     $app().innerHTML = `<div class="qwrap">${head()}<div class="qcard fb wrong"><div class="tag">❌ جواب درست</div>
       ${r.typed ? `<div class="hint">تو ساختی: <span class="en strike">${esc(r.typed)}</span></div>` : ''}
       <div class="sent en">${c.gap ? markGap(c.en, c.gap, `<b class="hl">${esc(c.gap)}</b>`) : esc(c.en)}</div><div class="big">${esc(c.fa)}</div>
       ${u.rule ? `<div class="tip">📐 ${esc(u.rule.title)}<div>❌ <span class="en">${esc(u.rule.bad)}</span></div><div>✅ <span class="en">${esc(u.rule.good)}</span></div></div>` : ''}
-      <div class="hint">${why}</div><div class="audio"><button class="ghost" id="rp">🔊 دوباره بشنو</button><button class="ghost" id="practice-save" ${saved ? 'disabled' : ''}>${saved ? 'در جعبهٔ لایتنر' : 'افزودن به لایتنر'}</button></div></div>
+      <div class="hint">${why}</div>${added ? '<div class="hint">این جمله را برای اولین بار دیدی و برای مرور به لایتنر اضافه شد.</div>' : ''}<div class="audio"><button class="ghost" id="rp">🔊 دوباره بشنو</button><button class="ghost" id="practice-save" ${saved ? 'disabled' : ''}>${saved ? 'در جعبهٔ لایتنر' : 'افزودن به لایتنر'}</button></div></div>
       <button class="primary wide" id="cont">ادامه</button></div>`;
     bindQ(); speak(c.en);
     document.getElementById('rp').onclick = () => speak(c.en);
