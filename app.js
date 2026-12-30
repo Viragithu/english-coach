@@ -1647,7 +1647,7 @@ function wordCheckRound(cards, key) {
       S.wordRounds[key] = (S.wordRounds[key] || 0) + 1;
       save();
       go('words');
-      toast(practice ? `${nf(practice)} واژه را برای یادگیری پیشنهاد کردیم.` : 'همهٔ واژه‌های این نوبت را شناختی.');
+      toast(practice ? `${nf(practice)} واژه را برای یادگیری پیشنهاد کردیم؛ بقیه به لایتنر رفتند.` : 'همهٔ واژه‌های این نوبت را شناختی و به لایتنر رفتند.');
       return;
     }
     const card = cards[i], q = buildQ('enfa', card);
@@ -1657,7 +1657,10 @@ function wordCheckRound(cards, key) {
       onAnswer: r => {
         S.wordChecks[card.id] = r.correct ? 'known' : 'practice';
         if (!r.correct) practice++;
+        const added = r.correct && addDeckCard(card); // واژه‌ای که بلدی هم برای مرور وارد جعبه می‌شود
         save();
+        toast(r.correct ? (added ? '✅ درست بود. این واژه برای مرور به لایتنر اضافه شد.' : '✅ درست بود.')
+          : `❌ درست: ${card.fa}. این واژه در بخش «واژه‌های آمادهٔ یادگیری» می‌ماند و بعد از یادگیری وارد لایتنر می‌شود.`);
         i++;
         step();
       },
