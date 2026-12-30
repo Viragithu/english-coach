@@ -28,8 +28,8 @@ function lev(a, b) {
 }
 const norm = s => String(s).toLowerCase().replace(/[’']/g, "'").replace(/[^a-z' ]/g, '').replace(/\s+/g, ' ').trim();
 // املای دقیق لازم است؛ برای کلمه‌های بلند یک غلط تایپی «نزدیک» حساب می‌شود (درست، ولی سخت)
-function checkTyped(input, answer, lenient) {
-  const a = norm(input), b = norm(answer);
+function checkTyped(input, answer, lenient, normalizeAnswer = norm) {
+  const a = normalizeAnswer(input), b = normalizeAnswer(answer);
   if (!a) return 'bad';
   if (a === b) return 'ok';
   const d = lev(a, b);
@@ -46,11 +46,35 @@ const isVocab = c => c.type === 'word' && c.kind !== 'chunk';
 const VOCAB_CARDS = WORD_CARDS.filter(isVocab);
 const COMMON_WORDS = [...BASE_WORDS.keys()].map(en => CARDS['W_' + en]).filter(Boolean);
 const LETTER_CARDS = Object.values(CARDS).filter(c => c.type === 'letter');
+const deckEnglish = s => String(s).toLowerCase().replace(/’/g, "'").replace(/[^a-z0-9'\s-]/g, ' ').replace(/\s+/g, ' ').trim();
+const deckPair = c => `${deckEnglish(c.en)}\n${c.fa.trim().replace(/\s+/g, ' ').replace(/ي/g, 'ی').replace(/ك/g, 'ک')}`;
+function deckTextCard(id, en, fa, ex = '', exFa = '') {
+  return { id, en, fa, ex, exFa, type: 'word', kind: /\s/.test(en) ? 'chunk' : 'vocab', deckText: true };
+}
+const makeDeckWords = words => words.map(([en, fa, ex, exFa]) => deckTextCard(`D_word_${en}`, en, fa, ex, exFa));
+const VERB_DECK_WORDS = makeDeckWords(DECK_VERBS);
+const STRUCTURE_DECK_WORDS = makeDeckWords(DECK_STRUCTURE_WORDS);
+const BASIC_DECK_WORDS = makeDeckWords(DECK_BASIC_WORDS);
+const EXTRA_WORDS = makeDeckWords(DECK_WORDS);
+const ALL_DECK_WORDS = [...VERB_DECK_WORDS, ...STRUCTURE_DECK_WORDS, ...BASIC_DECK_WORDS, ...EXTRA_WORDS];
+const EXTRA_SENTENCES = DECK_SENTENCES.map(([en, fa]) => deckTextCard(`D_sentence_${deckEnglish(en)}`, en, fa));
+const GRAMMAR_CARDS = DECK_GRAMMAR.flatMap(r => r.exercises.map(([en, fa, gap, opts], i) =>
+  ({ id: `D_gram_${r.id}_${i + 1}`, type: 'gram', en, fa, gap, opts, deckText: true, deckRule: r })));
+const GRAMMAR_FIRST = DECK_GRAMMAR.map(r => GRAMMAR_CARDS.find(c => c.deckRule === r));
+const PRACTICE_CARDS = new Map(UNITS.flatMap(u => (u.practice || []).map(c => [c.id, c])));
+const DECK_CONTENT = new Map([...ALL_DECK_WORDS, ...EXTRA_SENTENCES, ...GRAMMAR_CARDS, ...PRACTICE_CARDS.values()].map(c => [c.id, c]));
+const TEXT_CARDS = [...WORD_CARDS, ...Object.values(CARDS).filter(c => c.type === 'gram'), ...DECK_CONTENT.values()];
+const deckCard = id => CARDS[id] || DECK_CONTENT.get(id) || S.personalCards[id];
+const basicVerbs = new Set('have go come want like eat drink see know do make say get give take live work love need open close bring put ask tell look find learn wash wait run sit stand stop start try stay leave meet'.split(' '));
+const structureWords = new Set('i you he she it we they am is are this that a an the and not my your can in on at for from with to of what where when who why how some there before after'.split(' '));
+const VERB_SUGGESTIONS = [...VERB_DECK_WORDS, ...[...COMMON_WORDS, ...BASIC_DECK_WORDS].filter(c => basicVerbs.has(deckEnglish(c.en)))];
+const STRUCTURE_SUGGESTIONS = [...STRUCTURE_DECK_WORDS, ...[...COMMON_WORDS, ...BASIC_DECK_WORDS].filter(c => structureWords.has(deckEnglish(c.en)))];
 
 // ---------- وضعیت ----------
 function fresh() {
   return { v: 1, setup: null, cards: {}, log: {}, unitPass: {}, unitFail: {}, levelTests: [],
-    games: { speed: [], match: [], dict: [] }, freezes: 0, bestStreak: 0, lastOpen: null, comeback: 0, mnem: {}, achieved: {}, seen: {}, practice: {}, wordChecks: {}, wordRounds: {} };
+    games: { speed: [], match: [], dict: [] }, freezes: 0, bestStreak: 0, lastOpen: null, comeback: 0, mnem: {}, achieved: {}, seen: {}, practice: {}, wordChecks: {}, wordRounds: {},
+    personalCards: {}, practiceDeck: {}, deckSuggestions: null };
 }
 // ادغام امن: فیلدهای جاافتاده یا خراب از حالت تازه پر می‌شوند (برای فایل پشتیبان ناقص)
 function normalize(s) {
@@ -62,6 +86,9 @@ function normalize(s) {
     else if (d && typeof d === 'object') out[k] = Object.assign({}, d, (s[k] && typeof s[k] === 'object' && !Array.isArray(s[k])) ? s[k] : {});
   }
   for (const g of Object.keys(f.games)) if (!Array.isArray(out.games[g])) out.games[g] = [];
+  out.personalCards = Object.fromEntries(Object.entries(out.personalCards).flatMap(([id, c]) =>
+    /^M_\d+$/.test(id) && typeof c?.en === 'string' && typeof c?.fa === 'string' && deckEnglish(c.en) && c.fa.trim()
+      ? [[id, deckTextCard(id, c.en.trim().slice(0, 180), c.fa.trim().slice(0, 180))]] : []));
   // کارت‌هایی که نسخه‌ی قبلی با جایابی ثبت کرده بود و هنوز مرور واقعی نشده‌اند
   for (const [id, c] of Object.entries(out.cards)) {
     const card = typeof CARDS !== 'undefined' && CARDS[id], up = card && out.unitPass[card.unit];
@@ -164,7 +191,7 @@ function newReason() {
   return '';
 }
 
-const dueCards = () => Object.keys(S.cards).filter(id => CARDS[id] && S.cards[id].state !== 'new' && S.cards[id].due <= Date.now()).sort((a, b) => S.cards[a].due - S.cards[b].due);
+const dueCards = () => Object.keys(S.cards).filter(id => deckCard(id) && S.cards[id].state !== 'new' && S.cards[id].due <= Date.now()).sort((a, b) => S.cards[a].due - S.cards[b].due);
 const currentUnit = () => UNITS.find(u => !S.unitPass[u.id]);
 const newCandidates = () => {
   // واحدهای قبول‌شده که کارت تازه گرفته‌اند (مثلاً جمله‌سازی که بعداً به درس‌ها اضافه شد) اول می‌آیند
@@ -174,8 +201,8 @@ const newCandidates = () => {
 };
 const alphabetPassed = () => { const a = STAGES.find(st => st.id === 's1'); return !a || a.units.every(u => S.unitPass[u.id]); };
 const learnedWords = () => VOCAB_CARDS.filter(c => stateOf(c.id) === 'review').length;
-const learnedCards = () => Object.keys(S.cards).filter(id => CARDS[id] && S.cards[id].state === 'review').length;
-const strongCards = () => Object.keys(S.cards).filter(id => CARDS[id] && S.cards[id].state === 'review' && S.cards[id].ivl >= 21 && !S.cards[id].placed).length;
+const learnedCards = () => Object.keys(S.cards).filter(id => deckCard(id) && S.cards[id].state === 'review').length;
+const strongCards = () => Object.keys(S.cards).filter(id => deckCard(id) && S.cards[id].state === 'review' && S.cards[id].ivl >= 21 && !S.cards[id].placed).length;
 const introducedWords = () => VOCAB_CARDS.filter(c => stateOf(c.id) !== 'new');
 
 function unitTestStatus(u) {
@@ -260,7 +287,7 @@ function distractors(card, n, key) {
 function buildQ(type, card, opt = {}) {
   const q = { type, card, mc: true };
   if (type === 'enfa') {
-    q.prompt = `<div class="big en">${esc(card.en)}</div><div class="hint">معنی این کلمه چیست؟</div>`;
+    q.prompt = `<div class="big en">${esc(card.en)}</div><div class="hint">معنی ${card.kind === 'chunk' ? 'این عبارت' : 'این واژه'} چیست؟</div>`;
     q.speak = card.en;
     q.choices = shuffle([card, ...distractors(card, 3, 'fa')]).map(c => ({ label: c.fa, correct: c.id === card.id }));
   } else if (type === 'audioEn') {
@@ -269,6 +296,7 @@ function buildQ(type, card, opt = {}) {
     q.choices = shuffle([card, ...distractors(card, 3, 'en')]).map(c => ({ label: c.en, en: true, correct: c.id === card.id }));
   } else if (type === 'faType') {
     q.mc = false; q.answer = card.en;
+    if (card.deckText) { q.normalizeAnswer = deckEnglish; q.strict = true; }
     q.prompt = `<div class="big">${esc(card.fa)}</div><div class="hint">انگلیسی‌اش را تایپ کن.</div>`;
   } else if (type === 'cloze') {
     const example = markGap(card.ex, card.en, '<span class="gap">_____</span>', 'i');
@@ -277,6 +305,7 @@ function buildQ(type, card, opt = {}) {
     q.prompt = `<div class="sent en">${example}</div><div class="hint">${esc(card.exFa)}</div><div class="hint">کلمه‌ی جاافتاده را تایپ کن.</div>`;
   } else if (type === 'dict') {
     q.mc = false; q.answer = card.en; q.speak = card.en; q.audioOnly = true;
+    if (card.deckText) { q.normalizeAnswer = deckEnglish; q.strict = true; }
     q.prompt = `<div class="listen">🔊</div><div class="hint">کلمه‌ای را که می‌شنوی تایپ کن.</div>`;
   } else if (type === 'hearLetter') {
     q.speak = card.say; q.audioOnly = true;
@@ -324,10 +353,12 @@ function buildQ(type, card, opt = {}) {
     q.prompt = `<div class="listen">🔊</div><div class="hint">کدام کلمه را شنیدی؟ (اگر لازم است دوباره گوش بده)</div>`;
     q.choices = shuffle([{ label: card.a, sub: card.aFa, en: true, correct: w === 'a' }, { label: card.b, sub: card.bFa, en: true, correct: w === 'b' }]);
   }
+  if (card.deckRule && q.prompt) q.prompt += `<details class="deck-example"><summary>یادآوری قاعده</summary><small>${esc(card.deckRule.title)}: ${esc(card.deckRule.tip)}</small></details>`;
   return q;
 }
 
 function canTypeEnglish(card) {
+  if (card.deckText) return alphabetPassed();
   if (!card.unit || !card.unit.startsWith('f0_')) return true;
   const alphabet = STAGES.find(st => st.id === 's1');
   return !alphabet || alphabet.units.every(u => S.unitPass[u.id]);
@@ -345,6 +376,8 @@ function chooseType(card, item) {
   }
   const c = cs(card.id);
   // تا وقتی الفبا درس داده نشده، از زبان‌آموز صفر تایپ انگلیسی نخواه.
+  if (card.deckText && !('speechSynthesis' in window)) return canTypeEnglish(card) && item.tries ? 'faType' : 'enfa';
+  if (card.deckText && c.state === 'learning' && !item.wrong) return item.tries ? 'audioEn' : 'enfa';
   if (!canTypeEnglish(card)) return one(['enfa', 'audioEn']);
   if (item.wrong) return 'faType';
   // جمله‌ی کامل جای خالی ندارد: برای عبارت‌ها پرکردن جای خالی معنی ندارد
@@ -403,7 +436,7 @@ function renderQ(q, opts) {
     const ti = document.getElementById('ti'); setTimeout(() => ti.focus(), 50);
     document.getElementById('tf').onsubmit = e => {
       e.preventDefault(); if (!ti.value.trim()) return;
-      let r = checkTyped(ti.value, q.answer, opts.lenient); if (q.strict && r === 'near') r = 'bad';
+      let r = checkTyped(ti.value, q.answer, opts.lenient, q.normalizeAnswer); if (q.strict && r === 'near') r = 'bad';
       finish({ correct: r !== 'bad', near: r === 'near', typed: ti.value });
     };
     document.onkeydown = null;
@@ -437,7 +470,7 @@ function dailyOptions() {
   const newCards = due.length <= cap ? candidates.slice(0, newAllowance()) : [];
   const L = todayLog(), left = L.ans && !L.met ? Math.max(0, target() - L.ans) : 0;
   const extra = !due.length && !newCards.length && left
-    ? Object.keys(S.cards).filter(id => CARDS[id] && stateOf(id) === 'review').sort((a, b) => S.cards[a].due - S.cards[b].due)
+    ? Object.keys(S.cards).filter(id => deckCard(id) && stateOf(id) === 'review').sort((a, b) => S.cards[a].due - S.cards[b].due)
     : [];
   return { cap, due, candidates, newCards, extra, left };
 }
@@ -483,7 +516,7 @@ function nextItem() {
       return nextItem();
     }
   }
-  const card = CARDS[item.id];
+  const card = deckCard(item.id);
   if (item.isNew && stateOf(item.id) === 'new') {
     const u = unitOf(card);
     if (SES.returnTo !== 'words' && u && u.dialog && !S.seen[u.id]) return renderDialog(u, () => renderIntro(item, card));
@@ -500,7 +533,7 @@ function renderIntro(item, card) {
   if (card.type === 'letter') body = `<div class="huge en">${card.l} ${card.l.toLowerCase()}</div><div class="hint">اسم حرف: <b class="en">${esc(card.say)}</b></div><div class="ex en">${esc(card.ex)}</div><div class="hint">${esc(card.exFa)}</div>`;
   else if (card.type === 'pair') body = `<div class="pair"><div><div class="big en">${esc(card.a)}</div><div>${esc(card.aFa)}</div><button class="ghost" data-say="${esc(card.a)}">🔊</button></div><div><div class="big en">${esc(card.b)}</div><div>${esc(card.bFa)}</div><button class="ghost" data-say="${esc(card.b)}">🔊</button></div></div><div class="tip">💡 ${esc(card.tip)}</div><div class="hint">چند بار گوش بده و بلند تکرار کن تا فرقشان را بشنوی.</div>`;
   else if (card.kind === 'chunk') body = `<div class="sent en">${esc(card.en)}</div><div class="big">${esc(card.fa)}</div><div class="hint">این عبارت را یک‌جا یاد بگیر؛ بعداً کلمه‌های مهمش را جداگانه مرور می‌کنی.</div>`;
-  else if (card.type === 'gram') body = ruleBox(unitOf(card)) + `<hr><div class="hint">جمله‌ی این کارت</div><div class="sent en">${card.gap ? markGap(card.en, card.gap, `<b class="hl">${esc(card.gap)}</b>`) : esc(card.en)}</div><div class="big">${esc(card.fa)}</div>
+  else if (card.type === 'gram') body = (card.deckRule ? gramBox(card.deckRule) : ruleBox(unitOf(card))) + `<hr><div class="hint">جمله‌ی این کارت</div><div class="sent en">${card.gap ? markGap(card.en, card.gap, `<b class="hl">${esc(card.gap)}</b>`) : esc(card.en)}</div><div class="big">${esc(card.fa)}</div>
     <div class="hint">بعد از این، جای خالی پر می‌کنی و همین جمله را با کلمه‌ها می‌سازی.</div>`;
   else body = `<div class="sent en">${esc(card.ex)}</div><div class="hint">${esc(card.exFa)}</div><hr><div class="hint">واژه‌ی کلیدی این جمله</div><div class="big en">${esc(card.en)}</div><div class="big">${esc(card.fa)}</div><button class="ghost sm" data-say="${esc(card.ex)}">🔊 جمله را گوش بده</button>`;
   const lesson = card.unit && UNITS.find(u => u.id === card.unit);
@@ -522,6 +555,10 @@ function renderIntro(item, card) {
 }
 
 // ---------- گفت‌وگو و قاعده‌ی درس ----------
+function gramBox(r) {
+  return `<div class="rule"><div class="rtitle">📐 ${esc(r.title)}</div><p>${esc(r.tip)}</p>
+    <div class="rex">${r.examples.map(([e, f]) => `<div><span class="en">${esc(e)}</span><span class="hint">${esc(f)}</span></div>`).join('')}</div></div>`;
+}
 function ruleBox(u) {
   const r = u && u.rule; if (!r) return '';
   return `<div class="rule"><div class="rtitle">📐 ${esc(r.title)}</div>
@@ -627,7 +664,7 @@ function showFeedback(card, q, r, kind) {
   const why = r.left ? 'از صفحه بیرون رفتی.' : r.timeout ? 'وقت تمام شد.' : r.idk ? 'اشکالی ندارد؛ صداقت کمک می‌کند برنامه دقیق‌تر بداند کجایی.' : '';
   let ans = '';
   if (card.type === 'word') ans = `<div class="huge en">${esc(card.en)}</div><div class="big">${esc(card.fa)}</div><div class="ex en">${esc(card.ex)}</div><div class="hint">${esc(card.exFa)}</div>${S.mnem[card.id] ? `<div class="tip">💡 ترفند خودت: ${esc(S.mnem[card.id])}</div>` : ''}`;
-  else if (card.type === 'gram') { const u = unitOf(card); ans = `<div class="sent en">${card.gap ? markGap(card.en, card.gap, `<b class="hl">${esc(card.gap)}</b>`) : esc(card.en)}</div><div class="big">${esc(card.fa)}</div>${u && u.rule ? `<div class="tip">📐 ${esc(u.rule.title)}<div>❌ <span class="en">${esc(u.rule.bad)}</span></div><div>✅ <span class="en">${esc(u.rule.good)}</span></div></div>` : ''}`; }
+  else if (card.type === 'gram') { const u = unitOf(card); ans = `<div class="sent en">${card.gap ? markGap(card.en, card.gap, `<b class="hl">${esc(card.gap)}</b>`) : esc(card.en)}</div><div class="big">${esc(card.fa)}</div>${card.deckRule ? `<div class="tip">📐 ${esc(card.deckRule.title)}<div>${esc(card.deckRule.tip)}</div></div>` : u && u.rule ? `<div class="tip">📐 ${esc(u.rule.title)}<div>❌ <span class="en">${esc(u.rule.bad)}</span></div><div>✅ <span class="en">${esc(u.rule.good)}</span></div></div>` : ''}`; }
   else if (card.type === 'letter') ans = `<div class="huge en">${card.l} ${card.l.toLowerCase()}</div><div class="hint">اسم حرف: <b class="en">${esc(card.say)}</b> · <span class="en">${esc(card.ex)}</span> (${esc(card.exFa)})</div>`;
   else { const right = q.choices.find(c => c.correct); ans = `<div class="big en">${esc(right.label)}</div><div>${esc(right.sub)}</div><div class="tip">💡 ${esc(card.tip)}</div><div class="audio"><button class="ghost" data-say="${esc(card.a)}">🔊 ${esc(card.a)}</button><button class="ghost" data-say="${esc(card.b)}">🔊 ${esc(card.b)}</button></div>`; }
   const mustType = kind === 'wrong' && card.type === 'word' && canTypeEnglish(card);
@@ -642,7 +679,8 @@ function showFeedback(card, q, r, kind) {
   document.querySelectorAll('[data-say]').forEach(b => b.onclick = () => speak(b.dataset.say));
   if (mustType) {
     const fi = document.getElementById('fi'); setTimeout(() => fi.focus(), 50);
-    document.getElementById('fix').onsubmit = e => { e.preventDefault(); if (norm(fi.value) === norm(card.en)) nextItem(); else { fi.value = ''; fi.classList.add('shake'); setTimeout(() => fi.classList.remove('shake'), 400); } };
+    const normalizeAnswer = card.deckText ? deckEnglish : norm;
+    document.getElementById('fix').onsubmit = e => { e.preventDefault(); if (normalizeAnswer(fi.value) === normalizeAnswer(card.en)) nextItem(); else { fi.value = ''; fi.classList.add('shake'); setTimeout(() => fi.classList.remove('shake'), 400); } };
   } else document.getElementById('cont').onclick = nextItem;
 }
 
@@ -1038,7 +1076,9 @@ function practiceRound(u, mode = 'mix') {
     const q = buildQ(type, c);
     renderQ(q, { head: head(), onAnswer: r => {
       if (ep !== EPOCH) return;
-      const k = dayKey(); S.practice[k] = (S.practice[k] || 0) + 1; save();
+      const k = dayKey(); S.practice[k] = (S.practice[k] || 0) + 1;
+      if (!it.wrong) S.practiceDeck[c.id] = { t: Date.now(), missed: !r.correct };
+      save();
       if (r.correct) { if (!it.wrong) ok++; flashOk(); i++; setTimeout(step, 450); return; }
       if (!it.wrong) qs.push({ card: c, wrong: true }); // جمله‌ی غلط آخر دور دوباره می‌آید
       fb(c, r);
@@ -1047,14 +1087,21 @@ function practiceRound(u, mode = 'mix') {
   };
   const fb = (c, r) => {
     const why = r.left ? 'از صفحه بیرون رفتی.' : r.idk ? 'اشکالی ندارد؛ آخر همین دور دوباره می‌آید.' : 'آخر همین دور دوباره می‌آید.';
+    const saved = inDeck(c);
     $app().innerHTML = `<div class="qwrap">${head()}<div class="qcard fb wrong"><div class="tag">❌ جواب درست</div>
       ${r.typed ? `<div class="hint">تو ساختی: <span class="en strike">${esc(r.typed)}</span></div>` : ''}
       <div class="sent en">${c.gap ? markGap(c.en, c.gap, `<b class="hl">${esc(c.gap)}</b>`) : esc(c.en)}</div><div class="big">${esc(c.fa)}</div>
       ${u.rule ? `<div class="tip">📐 ${esc(u.rule.title)}<div>❌ <span class="en">${esc(u.rule.bad)}</span></div><div>✅ <span class="en">${esc(u.rule.good)}</span></div></div>` : ''}
-      <div class="hint">${why}</div><div class="audio"><button class="ghost" id="rp">🔊 دوباره بشنو</button></div></div>
+      <div class="hint">${why}</div><div class="audio"><button class="ghost" id="rp">🔊 دوباره بشنو</button><button class="ghost" id="practice-save" ${saved ? 'disabled' : ''}>${saved ? 'در جعبهٔ لایتنر' : 'افزودن به لایتنر'}</button></div></div>
       <button class="primary wide" id="cont">ادامه</button></div>`;
     bindQ(); speak(c.en);
     document.getElementById('rp').onclick = () => speak(c.en);
+    document.getElementById('practice-save').onclick = e => {
+      addDeckCard(c);
+      e.currentTarget.disabled = true;
+      e.currentTarget.textContent = 'در جعبهٔ لایتنر';
+      toast('جمله به جعبه اضافه شد.');
+    };
     document.getElementById('cont').onclick = () => { i++; step(); };
   };
   const done = () => {
@@ -1064,10 +1111,18 @@ function practiceRound(u, mode = 'mix') {
       <p>${p >= 0.9 ? 'این مبحث را خوب گرفته‌ای.' : p >= 0.7 ? 'خوب است؛ یک دور دیگر محکم‌ترش می‌کند.' : 'هنوز جا نیفتاده؛ قاعده را یک بار دیگر بخوان و دوباره تمرین کن.'}</p>
       <p class="hint">امروز روی هم ${nf(S.practice[dayKey()] || 0)} جمله تمرین آزاد کرده‌ای.</p>
       <button class="primary wide" id="again">🔁 یک دور دیگر با همین درس</button>
+      <button class="ghost wide" id="practice-deck">واژه‌ها و جمله‌های تمرین در لایتنر</button>
       <button class="ghost wide" id="mode">🎛 تغییر نوع تمرین</button>
       <button class="ghost wide" id="rule">📖 خواندن قاعده‌ی این درس</button>
       <button class="ghost wide" id="other">درس دیگر</button></div>`;
     document.getElementById('again').onclick = () => practiceRound(u, mode);
+    document.getElementById('practice-deck').onclick = () => {
+      const recent = recentPracticeCards(new Set(qs.map(it => it.card.id)));
+      go('leitner');
+      renderRecentDeck(recent);
+      const section = document.getElementById('deck-recent');
+      if (!section.hidden) { section.open = true; section.scrollIntoView({ block: 'start' }); }
+    };
     document.getElementById('rule').onclick = () => { LESSON_ID = u.id; go('lesson'); };
     document.getElementById('other').onclick = practicePick;
     const md = document.getElementById('mode'); if (md) md.onclick = () => practiceMode(u);
@@ -1322,9 +1377,127 @@ function render() {
 
 // ---------- جعبه‌ی لایتنر ----------
 const reviewDate = new Intl.DateTimeFormat('fa-IR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const suggestionInterval = 2 * HOUR;
+const suggestionVersion = 4;
+const deckTime = new Intl.DateTimeFormat('fa-IR', { hour: '2-digit', minute: '2-digit' });
+const activeDeckCards = () => Object.keys(S.cards).filter(id => stateOf(id) !== 'new').map(deckCard).filter(Boolean);
+const inDeck = card => activeDeckCards().some(c => c.en && deckPair(c) === deckPair(card));
+
+function addDeckCard(card) {
+  if (inDeck(card)) return false;
+  const key = deckPair(card);
+  const existing = TEXT_CARDS.find(c => deckPair(c) === key);
+  if (existing) card = existing;
+  else {
+    let n = Object.keys(S.personalCards).length + 1;
+    while (S.personalCards[`M_${n}`] || S.cards[`M_${n}`]) n++;
+    card = deckTextCard(`M_${n}`, card.en, card.fa);
+    S.personalCards[card.id] = card;
+  }
+  const now = Date.now();
+  Object.assign(cs(card.id), { state: 'learning', due: now, intro: now, learnNeed: 2 });
+  save();
+  return true;
+}
+
+function recentPracticeCards(only = null) {
+  const practiced = Object.entries(S.practiceDeck)
+    .filter(([id, result]) => PRACTICE_CARDS.has(id) && Number.isFinite(result?.t) && (!only || only.has(id)))
+    .sort((a, b) => Number(!!b[1].missed) - Number(!!a[1].missed) || b[1].t - a[1].t);
+  const vocab = new Map([...ALL_DECK_WORDS, ...VOCAB_CARDS].map(c => [deckEnglish(c.en), c]));
+  const cards = new Map();
+  for (const [id] of practiced) {
+    const c = PRACTICE_CARDS.get(id);
+    if (!cards.has(deckEnglish(c.en))) cards.set(deckEnglish(c.en), c);
+    for (const token of deckEnglish(c.en).split(' ')) {
+      if (!cards.has(token) && vocab.has(token)) cards.set(token, vocab.get(token));
+    }
+  }
+  return [...cards.values()];
+}
+
+function deckSuggestions(now = Date.now()) {
+  const slot = Math.floor(now / suggestionInterval);
+  if (S.deckSuggestions?.version === suggestionVersion && S.deckSuggestions.slot === slot && Array.isArray(S.deckSuggestions.ids)) return S.deckSuggestions;
+  const studied = new Set(activeDeckCards().filter(c => c.en).map(c => deckEnglish(c.en)));
+  const recent = recentPracticeCards();
+  const rotate = (cards, count) => {
+    const offset = (slot * count) % cards.length;
+    return cards.slice(offset).concat(cards.slice(0, offset));
+  };
+  const ids = [];
+  const offer = (pool, count) => {
+    let remaining = count;
+    for (const c of pool) {
+      if (!remaining) break;
+      const key = deckEnglish(c.en);
+      if (studied.has(key)) continue;
+      studied.add(key);
+      ids.push(c.id);
+      remaining--;
+    }
+  };
+  const unseenRules = GRAMMAR_FIRST.filter(c => !GRAMMAR_CARDS.some(g => g.deckRule === c.deckRule && studied.has(deckEnglish(g.en))));
+  offer(unseenRules.length ? unseenRules : rotate(GRAMMAR_CARDS, 1), 1);
+  offer(rotate(VERB_SUGGESTIONS, 2), 2);
+  offer(rotate(STRUCTURE_SUGGESTIONS, 2), 2);
+  const recentWords = recent.filter(isVocab);
+  const recentSentences = recent.filter(c => !isVocab(c));
+  offer([...recentWords.slice(0, 1), ...rotate([...BASIC_DECK_WORDS, ...COMMON_WORDS], 1),
+    ...EXTRA_WORDS, ...recentWords.slice(1), ...VERB_SUGGESTIONS, ...STRUCTURE_SUGGESTIONS], 6 - ids.length);
+  offer([...recentSentences.slice(0, 1), ...rotate(EXTRA_SENTENCES, 2),
+    ...practiceUnits().flatMap(u => u.practice), ...recentSentences.slice(1)], 2);
+  S.deckSuggestions = { version: suggestionVersion, slot, ids };
+  save();
+  return S.deckSuggestions;
+}
+
+function deckOfferRows(cards) {
+  return cards.map(c => {
+    const saved = inDeck(c);
+    const example = isVocab(c) && c.ex && c.exFa ? `<details class="deck-example"><summary>مثال در جمله</summary>
+      <div class="en">${esc(c.ex)}</div><small>${esc(c.exFa)}</small></details>` : '';
+    const rule = c.deckRule ? `<details class="deck-example"><summary>گرامر: ${esc(c.deckRule.title)}</summary><small>${esc(c.deckRule.tip)}</small>${c.deckRule.examples.map(([e, f]) => `<div class="en">${esc(e)}</div><small>${esc(f)}</small>`).join('')}</details>` : '';
+    return `<li><div><b class="en">${esc(c.en)}</b><small>${esc(c.fa)}</small>${example}${rule}</div>
+      <button class="ghost sm deck-add" data-deck-add="${esc(c.id)}" aria-label="${saved ? 'در جعبهٔ لایتنر' : 'افزودن به لایتنر'} · ${esc(c.en)}" ${saved ? 'disabled' : ''}>${saved ? 'در جعبه' : 'افزودن'}</button></li>`;
+  }).join('');
+}
+
+function renderRecentDeck(cards = recentPracticeCards()) {
+  const section = document.getElementById('deck-recent');
+  section.hidden = !cards.length;
+  const sentences = cards.filter(c => !isVocab(c));
+  const words = cards.filter(isVocab);
+  document.getElementById('deck-recent-items').innerHTML = deckOfferRows([...sentences.slice(0, 10), ...words.slice(0, 10)]);
+}
+
+function renderDeckSuggestions() {
+  const panel = document.getElementById('deck-suggestions');
+  if (!panel) return;
+  const { slot, ids } = deckSuggestions();
+  const cards = ids.map(deckCard).filter(Boolean);
+  panel.dataset.slot = slot;
+  panel.innerHTML = `<h3>پیشنهادهای دوساعته</h3>
+    <p class="hint">یک نکتهٔ گرامری، فعل‌ها، واژه‌های جمله‌ساز و جمله‌های تمرینی. نوبت بعدی ساعت ${deckTime.format((slot + 1) * suggestionInterval)}.</p>
+    ${cards.length ? `<ul>${deckOfferRows(cards)}</ul>
+      <button class="ghost wide" id="deck-add-all" ${cards.every(inDeck) ? 'disabled' : ''}>افزودن همهٔ پیشنهادها</button>`
+      : '<p class="hint">همهٔ کارت‌های موجود را به جعبه اضافه کرده‌ای.</p>'}`;
+  const addAll = document.getElementById('deck-add-all');
+  if (addAll) addAll.onclick = () => {
+    const count = cards.filter(addDeckCard).length;
+    renderLeitner();
+    if (count) toast(`${nf(count)} کارت به جعبه اضافه شد.`);
+  };
+}
+
+function refreshDeckSuggestions() {
+  const panel = document.getElementById('deck-suggestions');
+  if (panel && !LOCKED && Number(panel.dataset.slot) !== Math.floor(Date.now() / suggestionInterval)) renderDeckSuggestions();
+}
+
 function reviewRows(ids, ready) {
   return ids.map(id => {
-    const c = CARDS[id], state = S.cards[id];
+    const c = deckCard(id), state = S.cards[id];
     const label = c.type === 'letter' ? c.l : c.type === 'pair' ? c.a + ' / ' + c.b : c.en;
     const detail = c.fa || unitOf(c)?.title || '';
     const status = state.state === 'learning' ? 'در حال یادگیری' : ready ? 'آمادهٔ مرور' : reviewDate.format(state.due);
@@ -1332,18 +1505,33 @@ function reviewRows(ids, ready) {
   }).join('');
 }
 
-function renderLeitner() {
+function renderLeitner({ clearForm = false } = {}) {
   rollover();
+  const previous = document.getElementById('deck-manual');
+  const draft = previous && !clearForm ? new FormData(previous) : null;
+  const manualOpen = document.getElementById('deck-manual-box')?.open;
+  const recentOpen = document.getElementById('deck-recent')?.open;
   const now = Date.now(), due = dueCards();
-  const reviewed = Object.keys(S.cards).filter(id => CARDS[id] && stateOf(id) === 'review');
-  const later = reviewed.filter(id => Number.isFinite(S.cards[id].due) && S.cards[id].due > now).sort((a, b) => S.cards[a].due - S.cards[b].due);
+  const active = activeDeckCards();
+  const reviewed = active.filter(c => stateOf(c.id) === 'review').map(c => c.id);
+  const later = active.map(c => c.id).filter(id => Number.isFinite(S.cards[id].due) && S.cards[id].due > now).sort((a, b) => S.cards[a].due - S.cards[b].due);
   const lessons = UNITS.filter(u => u.dialog && u.cards.some(c => isVocab(c) && stateOf(c.id) === 'review'));
   const weak = reviewed.filter(id => S.cards[id].lapses > 0).sort((a, b) => S.cards[b].lapses - S.cards[a].lapses);
   $app().innerHTML = `<div class="page"><h2>🗂️ جعبهٔ لایتنر</h2>
-    <div class="stats3"><div><b>${nf(due.length)}</b><span>نوبت رسیده</span></div><div><b>${nf(later.length)}</b><span>مرورهای بعدی</span></div><div><b>${nf(later.length + due.length)}</b><span>کارت در جعبه</span></div></div>
+    <div class="stats3"><div><b>${nf(due.length)}</b><span>نوبت رسیده</span></div><div><b>${nf(later.length)}</b><span>مرورهای بعدی</span></div><div><b>${nf(active.length)}</b><span>کارت در جعبه</span></div></div>
     <p class="hint">${later.length ? `نزدیک‌ترین مرور بعدی ${reviewDate.format(S.cards[later[0]].due)} است.` : 'مرور بعدی بعد از تمرین کارت‌ها مشخص می‌شود.'}</p>
     <button class="primary wide" id="deck-today" ${due.length ? '' : 'disabled'}>مرور امروز${due.length ? ` · ${nf(due.length)} کارت` : ''}</button>
     ${!due.length ? '<p class="hint">فعلاً نوبت هیچ کارتی نرسیده.</p>' : ''}
+    <details class="box deck-list" id="deck-manual-box" ${manualOpen ? 'open' : ''}><summary>افزودن واژه یا جمله</summary>
+      <form class="setup" id="deck-manual" autocomplete="off">
+        <label>واژه یا جملهٔ انگلیسی<input name="en" dir="ltr" lang="en" maxlength="180" required></label>
+        <label>معنی فارسی<input name="fa" maxlength="180" required></label>
+        <button class="primary">افزودن به لایتنر</button>
+        <p class="hint" id="deck-manual-status" role="status"></p>
+      </form>
+    </details>
+    <section class="box deck-list" id="deck-suggestions"></section>
+    <details class="box deck-list" id="deck-recent" ${recentOpen ? 'open' : ''} hidden><summary>از تمرین آزاد</summary><ul id="deck-recent-items"></ul></details>
     <section class="box"><h3>مرور دلخواه</h3>
       ${reviewed.length ? `<p class="hint">پاسخ‌ها در فعالیت امروز ثبت می‌شوند. موعد هر کارت بر اساس مرور سرموعد تعیین می‌شود.</p>
         <form class="setup" id="deck-extra">
@@ -1356,6 +1544,26 @@ function renderLeitner() {
     ${later.length ? `<details class="box deck-list"><summary>کارت‌های آینده و زمان مرور · ${nf(later.length)}</summary><ul>${reviewRows(later, false)}</ul></details>` : ''}
     <button class="ghost wide" id="deck-words">یادگیری واژه‌ها</button></div>${nav()}`;
   bindNav();
+  renderDeckSuggestions();
+  renderRecentDeck();
+  const manual = document.getElementById('deck-manual');
+  if (draft) for (const [name, value] of draft) manual.elements[name].value = value;
+  manual.onsubmit = e => {
+    e.preventDefault();
+    const en = manual.elements.en.value.trim().replace(/\s+/g, ' '), fa = manual.elements.fa.value.trim();
+    const status = document.getElementById('deck-manual-status');
+    if (!/[a-z]/i.test(en) || !fa) { status.textContent = 'یک واژه یا جملهٔ انگلیسی و معنی آن را وارد کن.'; return; }
+    if (!addDeckCard({ en, fa })) { status.textContent = 'این کارت در جعبه هست.'; return; }
+    renderLeitner({ clearForm: true });
+    document.getElementById('deck-manual-status').textContent = 'کارت اضافه شد و آمادهٔ مرور است.';
+    document.getElementById('deck-manual').elements.en.focus();
+  };
+  document.querySelector('.page').onclick = e => {
+    const button = e.target.closest('[data-deck-add]');
+    if (!button) return;
+    const card = deckCard(button.dataset.deckAdd);
+    if (card && addDeckCard(card)) { renderLeitner(); toast('کارت اضافه شد و آمادهٔ مرور است.'); }
+  };
   document.getElementById('deck-today').onclick = () => {
     const queue = dueCards().slice(0, S.comeback > 0 ? 30 : 150).map(id => studyItem(id));
     if (queue.length) startStudy(queue, { returnTo: 'leitner' });
@@ -1367,7 +1575,7 @@ function renderLeitner() {
     rollover();
     const { group, count } = Object.fromEntries(new FormData(form));
     const pool = group === 'weak' ? weak : group === 'random' ? shuffle(reviewed)
-      : shuffle(reviewed.filter(id => CARDS[id].unit === group && isVocab(CARDS[id])));
+      : shuffle(reviewed.filter(id => deckCard(id).unit === group && isVocab(deckCard(id))));
     if (pool.length) startStudy(pool.slice(0, Number(count)).map(id => studyItem(id)), { bonus: true, returnTo: 'leitner' });
   };
   document.getElementById('deck-words').onclick = openWordStudy;
@@ -1719,4 +1927,6 @@ document.addEventListener('visibilitychange', () => {
 });
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDeckSuggestions(); });
+setInterval(refreshDeckSuggestions, 15000);
 bootLock();

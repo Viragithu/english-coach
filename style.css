@@ -121,6 +121,11 @@ input:focus, select:focus { outline: 2px solid var(--pri2); border-color: transp
 .deck-list ul { margin: 8px 0 0; padding: 0; list-style: none; }
 .deck-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .deck-list li small { display: block; color: var(--mute); }
+.deck-list li > div { min-width: 0; overflow-wrap: anywhere; }
+.deck-add { flex-shrink: 0; }
+.deck-example { margin-top: 4px; }
+.deck-example summary { color: var(--pri); font-size: .85rem; font-weight: 400; }
+#deck-manual-status:empty { display: none; }
 
 .gcard { display: flex; gap: 14px; align-items: center; width: 100%; text-align: right; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; margin: 10px 0; }
 .gcard.main { border: 2px solid var(--pri); }
