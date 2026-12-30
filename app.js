@@ -237,6 +237,10 @@ document.addEventListener('visibilitychange', () => {
 let TIMER = null;
 function clearTimer() { if (TIMER) { clearInterval(TIMER); TIMER = null; } }
 
+function toastAdded(cards) {
+  const n = cards.filter(addDeckCard).length;
+  if (n) toast(`${nf(n)} کارت از این بازی برای مرور به لایتنر اضافه شد.`);
+}
 function toast(msg) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
   document.body.appendChild(t); setTimeout(() => t.classList.add('show'), 20);
@@ -921,11 +925,11 @@ const best = (k, f = 'score') => S.games[k].reduce((m, g) => Math.max(m, g[f] ||
 // بازی ۱: درست یا غلط سرعتی. +۱ درست، −۲ غلط، پس حدس زدن ضرر دارد
 function speedGame() {
   const { pool, base } = gamePool(8);
-  let score = 0, n = 0, ok = 0, cur, t0 = Date.now(), over = false;
+  let score = 0, n = 0, ok = 0, cur, t0 = Date.now(), over = false; const seen = new Set();
   const end = reason => {
     if (over) return; over = true; clearTimer(); ACTIVE = null; document.onkeydown = null;
     const voided = reason === "left";
-    if (!voided) { S.games.speed.push({ t: Date.now(), score, acc: n ? ok / n : 0 }); save(); }
+    if (!voided) { S.games.speed.push({ t: Date.now(), score, acc: n ? ok / n : 0 }); save(); toastAdded(pool.filter(c => seen.has(c.id))); }
     $app().innerHTML = `<div class="page center"><div class="huge">⚡</div><h2>${voided ? 'بازی باطل شد' : 'امتیاز: <bdi dir="ltr">' + nf(score) + '</bdi>'}</h2>
       ${voided ? '<p>از صفحه بیرون رفتی.</p>' : `<p>دقت: ${pct(n ? ok / n : 0)} از ${nf(n)} کارت · بهترین: ${nf(best('speed'))}</p>`}
       <button class="primary wide" id="again">دوباره</button><button class="ghost wide" id="back">بازی‌ها</button></div>`;
@@ -935,7 +939,7 @@ function speedGame() {
   const next = () => {
     const c = one(pool), truth = Math.random() < 0.5;
     const shown = truth ? c.fa : one(pool.filter(x => x.fa !== c.fa)).fa;
-    cur = { truth };
+    cur = { truth }; seen.add(c.id);
     document.getElementById('sw').innerHTML = `<div class="big en">${esc(c.en)}</div><div class="eq">=</div><div class="big">${esc(shown)}</div>`;
   };
   const answer = yes => {
@@ -984,7 +988,7 @@ function matchGame() {
       if (matched === 6) {
         ACTIVE = null;
         const secs = Math.round((Date.now() - t0) / 1000), stars = moves <= 9 ? 3 : moves <= 13 ? 2 : 1;
-        S.games.match.push({ t: Date.now(), moves, secs, stars }); save();
+        S.games.match.push({ t: Date.now(), moves, secs, stars }); save(); toastAdded(words);
         setTimeout(() => {
           $app().innerHTML = `<div class="page center"><div class="huge">${'⭐'.repeat(stars)}</div><h2>تمام شد!</h2><p>${nf(moves)} حرکت در ${nf(secs)} ثانیه</p><p class="hint">۳ ستاره: ۹ حرکت یا کمتر</p>
             <button class="primary wide" id="again">دوباره</button><button class="ghost wide" id="back">بازی‌ها</button></div>`;
@@ -1013,7 +1017,7 @@ function dictGame() {
     }
     const q = buildQ('dict', words[i]);
     renderQ(q, { seconds: 20, head: `<div class="shead"><span>🎧 دیکته</span><span>${nf(i + 1)}/۱۰</span></div>`,
-      onAnswer: r => { if (r.correct) ok++; else toast('درستش: ' + words[i].en + ' (' + words[i].fa + ')'); i++; setTimeout(step, r.correct ? 300 : 1400); } });
+      onAnswer: r => { const added = addDeckCard(words[i]); if (r.correct) { ok++; if (added) toast('✅ درست بود؛ به لایتنر اضافه شد.'); } else toast('❌ درستش: ' + words[i].en + ' (' + words[i].fa + ')' + (added ? ' · به لایتنر اضافه شد.' : '')); i++; setTimeout(step, r.correct ? 300 : 1400); } });
   };
   step();
 }
@@ -1194,6 +1198,7 @@ function speakRound(u, mode) {
   const mark = () => {
     if (qs[i].wrong) return;
     if (!S.speak) S.speak = {}; const k = dayKey(); S.speak[k] = (S.speak[k] || 0) + 1; save();
+    if (addDeckCard(qs[i].card)) toast('این جمله برای مرور به لایتنر اضافه شد.');
   };
   const step = () => {
     if (ep !== EPOCH) return;
@@ -1714,6 +1719,7 @@ function renderHome() {
         : `✓ فعلاً کارتی برای تمرین نیست<small>${ts?.ready ? 'آزمون واحد آماده است' : 'می‌توانی سراغ تمرین آزاد یا بازی‌ها بروی'}</small>`}</button>
     ${regular ? '<button class="ghost wide" id="mini">⏱ فقط ۲ دقیقه (۵ کارت)</button>' : ''}
     ${reason ? `<div class="hint center">${reason}</div>` : ''}
+    ${dueCards().length ? `<button class="primary wide" id="home-deck">🗂️ ${nf(dueCards().length)} کارت لایتنر آمادهٔ مرور است</button>` : ''}
     <button class="ghost wide" id="home-words">💬 یادگیری واژه‌ها</button>
     <section class="box"><div class="hint">کجای مسیری؟</div><div>${unitPos}</div>
       ${lessonUnits().length ? `<button class="ghost sm lessonBtn" id="lsn">📖 متن درس‌ها: گفت‌وگو، قاعده و کلمه‌ها</button>` : ''}
@@ -1736,6 +1742,7 @@ function renderHome() {
   const st = document.getElementById('start'); if (st) st.onclick = () => startSession(false);
   const mi = document.getElementById('mini'); if (mi) mi.onclick = () => startSession(true);
   document.getElementById('home-words').onclick = openWordStudy;
+  const hd = document.getElementById('home-deck'); if (hd) hd.onclick = () => go('leitner');
   const ut = document.getElementById('utest'); if (ut) ut.onclick = () => startUnitTest(u);
   const ls = document.getElementById('lsn'); if (ls) ls.onclick = () => { LESSON_ID = null; go('lesson'); };
   const ph = document.getElementById('prh'); if (ph) ph.onclick = practicePick;
@@ -1937,4 +1944,13 @@ document.addEventListener('visibilitychange', () => {
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDeckSuggestions(); });
 setInterval(refreshDeckSuggestions, 15000);
+// هر دو ساعت، اگر برنامه باز است و کارتی موعدش رسیده، یادآوری مرور لایتنر
+async function deckNudge() {
+  if (LOCKED || document.hidden || ACTIVE || VIEW !== 'home' || document.querySelector('.modal')) return;
+  const n = dueCards().length, last = S.deckNudge || 0;
+  if (!n || Date.now() - last < suggestionInterval) return;
+  S.deckNudge = Date.now(); save();
+  if (await ask(`${nf(n)} کارت لایتنر آمادهٔ مرور است. الان مرورشان کنیم؟`, 'مرور کنیم', 'بعداً')) go('leitner');
+}
+setInterval(deckNudge, 30000);
 bootLock();
