@@ -1953,7 +1953,12 @@ document.addEventListener('visibilitychange', () => {
   if (!LOCKED && lockRec() && HIDDEN_AT && Date.now() - HIDDEN_AT >= RELOCK_MS) lockScreen('open', null);
 });
 
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  const hadController = !!navigator.serviceWorker.controller;
+  // نسخهٔ تازه که فعال شد، اگر وسط تمرین نیستی خودکار صفحه را دوباره بارگذاری کن
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && VIEW === 'home' && !ACTIVE && !document.querySelector('.modal')) location.reload(); });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDeckSuggestions(); });
 setInterval(refreshDeckSuggestions, 15000);
 // هر دو ساعت، اگر برنامه باز است و کارتی موعدش رسیده، یادآوری مرور لایتنر
