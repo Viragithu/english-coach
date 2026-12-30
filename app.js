@@ -1725,7 +1725,9 @@ function renderHome() {
         : `✓ فعلاً کارتی برای تمرین نیست<small>${ts?.ready ? 'آزمون واحد آماده است' : 'می‌توانی سراغ تمرین آزاد یا بازی‌ها بروی'}</small>`}</button>
     ${regular ? '<button class="ghost wide" id="mini">⏱ فقط ۲ دقیقه (۵ کارت)</button>' : ''}
     ${reason ? `<div class="hint center">${reason}</div>` : ''}
-    ${dueCards().length ? `<button class="primary wide" id="home-deck">🗂️ ${nf(dueCards().length)} کارت لایتنر آمادهٔ مرور است</button>` : ''}
+    ${dueCards().length ? `<section class="box deck-list"><h3>🗂️ ${nf(dueCards().length)} کارت لایتنر آمادهٔ مرور است</h3>
+      <ul>${reviewRows(dueCards().slice(0, 5), true)}</ul>${dueCards().length > 5 ? `<p class="hint">و ${nf(dueCards().length - 5)} کارت دیگر</p>` : ''}
+      <button class="primary wide" id="home-deck-review">مرور همین حالا</button><button class="ghost wide" id="home-deck">رفتن به جعبهٔ لایتنر</button></section>` : ''}
     <section class="box deck-list" id="deck-suggestions"></section>
     <button class="ghost wide" id="home-words">💬 یادگیری واژه‌ها</button>
     <section class="box"><div class="hint">کجای مسیری؟</div><div>${unitPos}</div>
@@ -1751,6 +1753,8 @@ function renderHome() {
   document.getElementById('home-words').onclick = openWordStudy;
   renderDeckSuggestions();
   const hd = document.getElementById('home-deck'); if (hd) hd.onclick = () => go('leitner');
+  const hr = document.getElementById('home-deck-review');
+  if (hr) hr.onclick = () => { const queue = dueCards().slice(0, S.comeback > 0 ? 30 : 150).map(id => studyItem(id)); if (queue.length) startStudy(queue, { returnTo: 'home' }); };
   const ut = document.getElementById('utest'); if (ut) ut.onclick = () => startUnitTest(u);
   const ls = document.getElementById('lsn'); if (ls) ls.onclick = () => { LESSON_ID = null; go('lesson'); };
   const ph = document.getElementById('prh'); if (ph) ph.onclick = practicePick;
