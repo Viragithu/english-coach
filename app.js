@@ -374,6 +374,7 @@ function chooseType(card, item) {
   if (card.type === 'gram') {
     const g = !!card.gap;
     if (item.wrong) return 'build';
+    if (card.deckText && g && item.tries === 0 && cs(card.id).reps === 0) return 'gapPick';
     if (item.isNew) return item.tries === 0 && g ? 'gapPick' : 'build';
     if (cs(card.id).reps <= 1) return g ? one(['gapPick', 'build']) : 'build';
     return one(g ? ['build', 'hearBuild', 'gapPick', 'build'] : ['build', 'hearBuild', 'build']);
@@ -526,9 +527,20 @@ function nextItem() {
     if (SES.returnTo !== 'words' && u && u.dialog && !S.seen[u.id]) return renderDialog(u, () => renderIntro(item, card));
     return renderIntro(item, card);
   }
+  if (card.deckText && card.type === 'gram' && stateOf(item.id) === 'learning' && !S.cards[item.id].introSeen && item.tries === 0) return renderIntro(item, card);
   const q = buildQ(chooseType(card, item), card);
   renderQ(q, { head: sesHead(), onAnswer: r => afterAnswer(item, card, q, r) });
   bindQuit();
+}
+
+function wordMeanings(en) {
+  const seen = new Set(), rows = [];
+  for (const w of tokens(en)) {
+    const k = w.toLowerCase(); if (seen.has(k)) continue; seen.add(k);
+    const c = WORD_CARDS.find(x => x.kind !== 'chunk' && x.en && x.en.toLowerCase() === k);
+    if (c) rows.push(`<div class="wrow"><button class="ghost sm" data-say="${esc(c.en)}">🔊</button><span class="en">${esc(c.en)}</span><span>${esc(c.fa)}</span></div>`);
+  }
+  return rows.length ? `<hr><div class="hint">معنی کلمه‌های این جمله</div>${rows.join('')}` : '';
 }
 
 function renderIntro(item, card) {
@@ -537,7 +549,7 @@ function renderIntro(item, card) {
   if (card.type === 'letter') body = `<div class="huge en">${card.l} ${card.l.toLowerCase()}</div><div class="hint">اسم حرف: <b class="en">${esc(card.say)}</b></div><div class="ex en">${esc(card.ex)}</div><div class="hint">${esc(card.exFa)}</div>`;
   else if (card.type === 'pair') body = `<div class="pair"><div><div class="big en">${esc(card.a)}</div><div>${esc(card.aFa)}</div><button class="ghost" data-say="${esc(card.a)}">🔊</button></div><div><div class="big en">${esc(card.b)}</div><div>${esc(card.bFa)}</div><button class="ghost" data-say="${esc(card.b)}">🔊</button></div></div><div class="tip">💡 ${esc(card.tip)}</div><div class="hint">چند بار گوش بده و بلند تکرار کن تا فرقشان را بشنوی.</div>`;
   else if (card.kind === 'chunk') body = `<div class="sent en">${esc(card.en)}</div><div class="big">${esc(card.fa)}</div><div class="hint">این عبارت را یک‌جا یاد بگیر؛ بعداً کلمه‌های مهمش را جداگانه مرور می‌کنی.</div>`;
-  else if (card.type === 'gram') body = (card.deckRule ? gramBox(card.deckRule) : ruleBox(unitOf(card))) + `<hr><div class="hint">جمله‌ی این کارت</div><div class="sent en">${card.gap ? markGap(card.en, card.gap, `<b class="hl">${esc(card.gap)}</b>`) : esc(card.en)}</div><div class="big">${esc(card.fa)}</div>
+  else if (card.type === 'gram') body = (card.deckRule ? gramBox(card.deckRule) : ruleBox(unitOf(card))) + `<hr><div class="hint">جمله‌ی این کارت</div><div class="sent en">${card.gap ? markGap(card.en, card.gap, `<b class="hl">${esc(card.gap)}</b>`) : esc(card.en)}</div><div class="big">${esc(card.fa)}</div>${card.deckText ? wordMeanings(card.en) : ''}
     <div class="hint">بعد از این، جای خالی پر می‌کنی و همین جمله را با کلمه‌ها می‌سازی.</div>`;
   else body = `<div class="sent en">${esc(card.ex)}</div><div class="hint">${esc(card.exFa)}</div><hr><div class="hint">واژه‌ی کلیدی این جمله</div><div class="big en">${esc(card.en)}</div><div class="big">${esc(card.fa)}</div><button class="ghost sm" data-say="${esc(card.ex)}">🔊 جمله را گوش بده</button>`;
   const lesson = card.unit && UNITS.find(u => u.id === card.unit);
@@ -553,8 +565,9 @@ function renderIntro(item, card) {
   speak(spoken(card) || card.a);
   document.getElementById('gotit').onclick = () => {
     const mn = document.getElementById('mn'); if (mn && mn.value.trim()) S.mnem[card.id] = mn.value.trim();
-    const c = cs(card.id); c.state = 'learning'; c.learnNeed = 2; c.intro = Date.now(); c.due = Date.now();
-    todayLog().newc++; save(); nextItem();
+    const c = cs(card.id);
+    if (c.state === 'new') { c.state = 'learning'; c.learnNeed = 2; c.intro = Date.now(); c.due = Date.now(); todayLog().newc++; }
+    c.introSeen = true; save(); nextItem();
   };
 }
 
@@ -1725,9 +1738,9 @@ function renderHome() {
         : `✓ فعلاً کارتی برای تمرین نیست<small>${ts?.ready ? 'آزمون واحد آماده است' : 'می‌توانی سراغ تمرین آزاد یا بازی‌ها بروی'}</small>`}</button>
     ${regular ? '<button class="ghost wide" id="mini">⏱ فقط ۲ دقیقه (۵ کارت)</button>' : ''}
     ${reason ? `<div class="hint center">${reason}</div>` : ''}
-    ${dueCards().length ? `<section class="box deck-list"><h3>🗂️ ${nf(dueCards().length)} کارت لایتنر آمادهٔ مرور است</h3>
-      <ul>${reviewRows(dueCards().slice(0, 5), true)}</ul>${dueCards().length > 5 ? `<p class="hint">و ${nf(dueCards().length - 5)} کارت دیگر</p>` : ''}
-      <button class="primary wide" id="home-deck-review">مرور همین حالا</button><button class="ghost wide" id="home-deck">رفتن به جعبهٔ لایتنر</button></section>` : ''}
+    ${dueCards().length ? `<section class="box deck-list"><h3>🗂️ ${nf(dueCards().length)} کارت لایتنر نوبتش رسیده</h3>
+      <p class="hint">کارت‌ها یکی‌یکی و پشت سر هم نشانت داده می‌شوند.</p>
+      <button class="primary wide" id="home-deck-review">مرور کارت‌ها · ${nf(dueCards().length)}</button><button class="ghost wide" id="home-deck">رفتن به جعبهٔ لایتنر</button></section>` : ''}
     <section class="box deck-list" id="deck-suggestions"></section>
     <button class="ghost wide" id="home-words">💬 یادگیری واژه‌ها</button>
     <section class="box"><div class="hint">کجای مسیری؟</div><div>${unitPos}</div>

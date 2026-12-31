@@ -329,6 +329,7 @@ Object.entries(FOLD).forEach(([n, ws]) => ws.split(' ').forEach(en => {
 }));
 STARTER_LESSONS.forEach((l, i) => Object.assign(l, LESSON_EXTRA[i] || {}));
 STARTER_LESSONS.forEach((l, i) => { l.more = PRACTICE_MORE[i] || []; });
+if (typeof applyFill === 'function') applyFill(STARTER_LESSONS, BANDS); // fill.js: کلمه‌های جمله‌ها
 const STARTER_WORDS = new Set(STARTER_LESSONS.flatMap(l => l.words.map(w => w[0])));
 const BASE_WORDS = new Map(BANDS.flatMap(b => b.words).map(w => [w[0], w]));
 const SEEN_WORDS = new Set();
