@@ -188,3 +188,6 @@ b.hl { color: var(--pri); background: #e5efe9; border-radius: 6px; padding: 0 4p
 .lessons { margin: 6px 0; } .chip.on { background: var(--pri); color: #fff; border-color: var(--pri); }
 .wrow { display: grid; grid-template-columns: auto 1fr 1fr; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .wrow .en { text-align: left; }
+.sl { display: flex; gap: 10px; align-items: flex-start; padding: 8px 6px; border-radius: 10px; }
+.sl.on { background: #e3f4e8; }
+.sl .sent { margin: 0; font-size: 1.15rem; }

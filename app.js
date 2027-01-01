@@ -4,7 +4,7 @@
 // ---------- ابزارها ----------
 const DAY = 864e5, HOUR = 36e5;
 const KEY = 'englishCoach.v1';
-const CACHE_NAME = 'english-coach-v32';
+const CACHE_NAME = 'english-coach-v33';
 const $app = () => document.getElementById('app');
 const nf = n => Number(n).toLocaleString('fa-IR');
 const pct = x => nf(Math.round(x * 100)) + '٪';
@@ -1819,6 +1819,82 @@ function renderHome() {
   checkMilestones();
 }
 
+// ---------- داستان‌های شنیداری: اول فقط گوش بده، بعد متن و ترجمه، بعد سؤال. روی برنامهٔ مرور اثری ندارد ----------
+const storyDone = id => (S.stories && S.stories[id]) || null;
+function storyList() {
+  leaveRound();
+  $app().innerHTML = `<div class="page"><button class="ghost sm" id="back">→ برگشت</button><h2>🎧 داستان‌های شنیداری</h2>
+    <p class="hint">هر داستان ۵ جمله است. اول فقط گوش بده، بعد اگر لازم شد متن و ترجمه را ببین و به ۳ سؤال جواب بده. این بخش روی برنامهٔ مرور اثری ندارد.</p>
+    ${STORIES.map(st => { const d = storyDone(st.id); return `<button class="gcard" data-s="${st.id}"><span class="gic">${d ? '✅' : '🎧'}</span><div><b>${esc(st.title)}</b><small>${esc(st.fa)}${d ? ` · بهترین: ${nf(d.best)} از ${nf(st.qs.length)}` : ''}</small></div></button>`; }).join('')}
+  </div>${nav()}`;
+  bindNav();
+  document.getElementById('back').onclick = () => go('games');
+  document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => storyPlay(STORIES.find(x => x.id === b.dataset.s)));
+}
+function storyPlay(st) {
+  leaveRound(); let show = false, fa = false, i = -1, playing = false;
+  const draw = () => {
+    $app().innerHTML = `<div class="page"><button class="ghost sm" id="back">→ برگشت</button><h2>🎧 ${esc(st.title)}</h2>
+      <section class="box"><div class="lines">${st.lines.map((l, k) => `<div class="sl ${k === i ? 'on' : ''}"><button class="ghost sm" data-k="${k}">🔊</button>
+        <div>${show ? `<div class="en sent">${esc(l[0])}</div>` : `<div class="hint">جملهٔ ${nf(k + 1)}</div>`}${show && fa ? `<div class="hint">${esc(l[1])}</div>` : ''}</div></div>`).join('')}</div></section>
+      <button class="primary wide" id="all">${playing ? '⏹ توقف' : '▶ پخش همهٔ داستان'}</button>
+      <button class="ghost wide" id="slow">🐢 پخش آهسته</button>
+      <button class="ghost wide" id="show">${show ? 'پنهان کردن متن' : '👁 نمایش متن انگلیسی'}</button>
+      ${show ? `<button class="ghost wide" id="fa">${fa ? 'پنهان کردن ترجمه' : 'نمایش ترجمهٔ فارسی'}</button>` : ''}
+      <button class="primary wide" id="quiz">✍️ سؤال‌ها</button></div>${nav()}`;
+    bindNav();
+    document.getElementById('back').onclick = () => { stop(); storyList(); };
+    document.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { stop(); speak(st.lines[+b.dataset.k][0]); });
+    document.getElementById('all').onclick = () => playing ? stop() : run(false);
+    document.getElementById('slow').onclick = () => { stop(); run(true); };
+    document.getElementById('show').onclick = () => { show = !show; if (!show) fa = false; draw(); };
+    const f = document.getElementById('fa'); if (f) f.onclick = () => { fa = !fa; draw(); };
+    document.getElementById('quiz').onclick = () => { stop(); storyQuiz(st); };
+  };
+  const stop = () => { playing = false; i = -1; if ('speechSynthesis' in window) speechSynthesis.cancel(); };
+  const run = slow => {
+    if (!('speechSynthesis' in window)) return toast('این مرورگر صدا ندارد؛ متن را نشان بده و بخوان.');
+    const ep = EPOCH; playing = true; i = 0; draw();
+    const next = () => {
+      if (ep !== EPOCH || !playing) return;
+      if (i >= st.lines.length) { playing = false; i = -1; return draw(); }
+      const u = new SpeechSynthesisUtterance(st.lines[i][0]); u.lang = 'en-US'; if (VOICE) u.voice = VOICE; u.rate = slow ? 0.55 : 0.85;
+      u.onend = () => { if (ep !== EPOCH || !playing) return; i++; setTimeout(() => { if (ep === EPOCH && playing) { draw(); next(); } }, 500); };
+      u.onerror = () => { playing = false; };
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    };
+    next();
+  };
+  draw();
+}
+function storyQuiz(st) {
+  leaveRound(); let n = 0, ok = 0;
+  const step = () => {
+    if (n >= st.qs.length) return end();
+    const [q, opts, a] = st.qs[n], order = shuffle(opts.map((t, k) => ({ t, k })));
+    $app().innerHTML = `<div class="qwrap"><div class="shead"><button class="ghost sm" id="quit">✕ خروج</button><span class="sm">${esc(st.title)}</span><span class="sm">${nf(n + 1)}/${nf(st.qs.length)}</span></div>
+      <div class="qcard"><div class="big">${esc(q)}</div></div>
+      <div class="choices">${order.map((o, j) => `<button class="choice" data-j="${j}">${esc(o.t)}</button>`).join('')}</div></div>`;
+    document.getElementById('quit').onclick = () => storyPlay(st);
+    const btns = [...document.querySelectorAll('.choice')];
+    btns.forEach((b, j) => b.onclick = () => {
+      if (b.disabled) return; const right = order[j].k === a; if (right) ok++;
+      btns.forEach((x, y) => { x.disabled = true; x.classList.add(order[y].k === a ? 'right' : y === j ? 'wrong' : 'dim'); });
+      setTimeout(() => { n++; step(); }, right ? 700 : 1400);
+    });
+  };
+  const end = () => {
+    if (!S.stories) S.stories = {}; const d = S.stories[st.id] || { best: 0, times: 0 };
+    S.stories[st.id] = { best: Math.max(d.best, ok), times: d.times + 1 }; save();
+    $app().innerHTML = `<div class="page center"><div class="huge">${ok === st.qs.length ? '🌟' : ok ? '👍' : '💪'}</div><h2>${nf(ok)} از ${nf(st.qs.length)} درست</h2>
+      <p>${ok === st.qs.length ? 'همه را فهمیدی.' : 'یک بار دیگر داستان را گوش بده؛ این بار با متن.'}</p>
+      <button class="primary wide" id="again">🎧 دوباره گوش بده</button><button class="ghost wide" id="list">داستان دیگر</button></div>${nav()}`;
+    bindNav();
+    document.getElementById('again').onclick = () => storyPlay(st); document.getElementById('list').onclick = storyList;
+  };
+  step();
+}
+
 function renderGames() {
   const last = S.levelTests[S.levelTests.length - 1], lvlWait = last ? last.t + 20 * HOUR - Date.now() : 0;
   $app().innerHTML = `<div class="page"><h2>بازی‌ها و محک سطح</h2>
@@ -1827,6 +1903,7 @@ function renderGames() {
     ${practiceUnits().length ? `<button class="gcard main" id="prc"><span class="gic">🔁</span><div><b>تمرین آزاد درس‌ها</b><small>مبحث هر درس را با جمله‌های دیگر، هر چند بار که بخواهی تمرین کن.</small></div></button>` : ''}
     ${practiceUnits().length ? `<button class="gcard main" id="spk"><span class="gic">🎤</span><div><b>تمرین گفتاری</b><small>جمله‌های درس را بلند بگو؛ برنامه می‌شنود و کلمه‌های اشتباه را نشان می‌دهد.</small></div></button>` : ''}
     <button class="gcard main" id="mis"><span class="gic">🩹</span><div><b>اشتباه‌های من</b><small>${myMistakes().length ? `${nf(Math.min(10, myMistakes().length))} کارتی که بیشتر غلط زده‌ای؛ مرور سبک، بدون اثر روی برنامه.` : 'هنوز اشتباهی ثبت نشده.'}</small></div></button>
+    <button class="gcard main" id="sty"><span class="gic">🎧</span><div><b>داستان‌های شنیداری</b><small>داستان‌های کوتاه؛ گوش بده، بعد به سؤال‌ها جواب بده. ${nf(STORIES.filter(x => storyDone(x.id)).length)} از ${nf(STORIES.length)} انجام شده.</small></div></button>
     <button class="gcard" id="spd"><span class="gic">⚡</span><div><b>سرعت: درست یا غلط</b><small>۶۰ ثانیه. درست ۱+، غلط ۲−، پس حدس زدن ضرر دارد. بهترین: ${nf(best('speed'))}</small></div></button>
     <button class="gcard" id="mt"><span class="gic">🃏</span><div><b>جفت‌ها</b><small>کارت‌های رو‌به‌پایین؛ هر کلمه را با معنی‌اش جفت کن.</small></div></button>
     <button class="gcard" id="dc"><span class="gic">🎧</span><div><b>دیکته‌ی شنیداری</b><small>۱۰ کلمه می‌شنوی و تایپ می‌کنی. بهترین: ${nf(best('dict'))}/۱۰</small></div></button>
@@ -1839,6 +1916,7 @@ function renderGames() {
   document.getElementById('mt').onclick = matchGame;
   document.getElementById('dc').onclick = dictGame;
   document.getElementById('mis').onclick = startMistakes;
+  document.getElementById('sty').onclick = storyList;
   const pr = document.getElementById('prc'); if (pr) pr.onclick = practicePick;
   const sp = document.getElementById('spk'); if (sp) sp.onclick = speakPick;
 }
