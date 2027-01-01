@@ -701,6 +701,49 @@ function showFeedback(card, q, r, kind) {
   } else document.getElementById('cont').onclick = nextItem;
 }
 
+// «۵ دقیقه امروز»: ۸ کارت. اگر مرور نوبتی هست همان‌ها (اثر عادی)، وگرنه مرور سبک از کارت‌های قبلی بدون اثر روی برنامه
+function startFive() {
+  rollover();
+  const { due, newCards } = dailyOptions();
+  let q = due.slice(0, 8).map(id => studyItem(id));
+  q = q.concat(newCards.slice(0, Math.max(0, Math.min(2, 8 - q.length))).map(c => studyItem(c.id, true)));
+  let bonus = false;
+  if (!q.length) {
+    const ids = Object.keys(S.cards).filter(id => deckCard(id) && stateOf(id) === 'review').sort(() => Math.random() - 0.5).slice(0, 8);
+    q = ids.map(id => studyItem(id)); bonus = true;
+  }
+  if (!q.length) { toast('هنوز کارتی برای مرور نداری. اول تمرین امروز را شروع کن.'); return; }
+  startStudy(q, { mini: true, bonus });
+}
+// «اشتباه‌های من»: کارت‌هایی که بیشتر جوابشان غلط شده؛ مرور سبک بدون اثر روی برنامه
+const myMistakes = () => Object.keys(S.cards).filter(id => S.cards[id].lapses > 0 && deckCard(id)).sort((a, b) => S.cards[b].lapses - S.cards[a].lapses);
+function startMistakes() {
+  const ids = myMistakes().slice(0, 10);
+  if (!ids.length) { toast('هنوز اشتباهی ثبت نشده. 👏'); return; }
+  startStudy(ids.sort(() => Math.random() - 0.5).map(id => studyItem(id)), { mini: true, bonus: true, returnTo: 'games' });
+}
+// گزارش هفتگی از داده‌های واقعی: ۷ روز اخیر در برابر ۷ روز قبلش
+function weekReport() {
+  const agg = off => { const r = { days: 0, met: 0, ans: 0, first: 0, ok: 0, newc: 0, prac: 0, spk: 0 };
+    for (let i = 0; i < 7; i++) { const k = addDays(dayKey(), -(i + off)), L = S.log[k];
+      if (L?.ans > 0) r.days++; if (L?.met) r.met++;
+      if (L) { r.ans += L.ans || 0; r.first += L.first || 0; r.ok += L.firstOk || 0; r.newc += L.newc || 0; }
+      r.prac += (S.practice && S.practice[k]) || 0; r.spk += (S.speak && S.speak[k]) || 0; }
+    return r; };
+  const a = agg(0), b = agg(7), acc = a.first ? a.ok / a.first : null, accB = b.first ? b.ok / b.first : null;
+  const d = (x, y) => x === y ? '' : ` <span class="sm">(${x > y ? '▲' : '▼'} ${nf(Math.abs(x - y))} نسبت به هفتهٔ قبل)</span>`;
+  const tip = !a.days ? 'این هفته هنوز تمرین نکرده‌ای. فقط ۵ دقیقه از خانه شروع کن.'
+    : acc !== null && acc < 0.7 ? 'دقت پایین است؛ کلمهٔ جدید کمتر و مرور بیشتر.'
+    : a.days < 4 ? 'کیفیت خوب است؛ فقط تعداد روزها کم است. هدف: ۵ روز از ۷.'
+    : !a.spk ? 'این هفته بلند نگفته‌ای؛ یک دور تمرین گفتاری امتحان کن.' : 'هفتهٔ خوبی بود. همین روند را نگه دار.';
+  return `<section class="box"><div class="hint">📊 گزارش هفته (۷ روز اخیر)</div><div class="stats3">
+    <div><b>${nf(a.days)}</b><span>روز تمرین${d(a.days, b.days)}</span></div>
+    <div><b>${nf(a.ans)}</b><span>پاسخ${d(a.ans, b.ans)}</span></div>
+    <div><b>${acc === null ? '—' : pct(acc)}</b><span>دقت بار اول${accB !== null && acc !== null ? ` (هفتهٔ قبل ${pct(accB)})` : ''}</span></div></div>
+    <p class="hint">✓ ${nf(a.met)} روز با هدف کامل · ${nf(a.newc)} کارت جدید · ${nf(a.prac)} جمله تمرین آزاد · ${nf(a.spk)} جمله گفتاری</p>
+    <p>${tip}</p></section>`;
+}
+
 function sessionSummary() {
   ACTIVE = null; clearTimer(); document.onkeydown = null;
   const acc = SES.first ? SES.ok / SES.first : 0, L = todayLog();
@@ -1736,7 +1779,7 @@ function renderHome() {
       ${regular ? `▶ تمرین امروز<small>${nf(Math.min(due.length, cap))} مرور${nNew ? ` + ${nf(nNew)} کارت جدید` : ''}</small>`
         : extra.length ? `▶ مرور تکمیلی<small>${nf(left)} پاسخ تا هدف امروز، با کارت‌های قبلی</small>`
         : `✓ فعلاً کارتی برای تمرین نیست<small>${ts?.ready ? 'آزمون واحد آماده است' : 'می‌توانی سراغ تمرین آزاد یا بازی‌ها بروی'}</small>`}</button>
-    ${regular ? '<button class="ghost wide" id="mini">⏱ فقط ۲ دقیقه (۵ کارت)</button>' : ''}
+    ${learnedCards() || regular ? '<button class="ghost wide" id="mini">⏱ ۵ دقیقه امروز <small>فقط ۸ کارت، همین الان</small></button>' : ''}
     ${reason ? `<div class="hint center">${reason}</div>` : ''}
     ${dueCards().length ? `<section class="box deck-list"><h3>🗂️ ${nf(dueCards().length)} کارت لایتنر نوبتش رسیده</h3>
       <p class="hint">کارت‌ها یکی‌یکی و پشت سر هم نشانت داده می‌شوند.</p>
@@ -1762,7 +1805,7 @@ function renderHome() {
   </div>${nav()}`;
   bindNav();
   const st = document.getElementById('start'); if (st) st.onclick = () => startSession(false);
-  const mi = document.getElementById('mini'); if (mi) mi.onclick = () => startSession(true);
+  const mi = document.getElementById('mini'); if (mi) mi.onclick = startFive;
   document.getElementById('home-words').onclick = openWordStudy;
   renderDeckSuggestions();
   const hd = document.getElementById('home-deck'); if (hd) hd.onclick = () => go('leitner');
@@ -1782,6 +1825,7 @@ function renderGames() {
     <button class="gcard main" id="lvl"><span class="gic">🎴</span><div><b>محک سطح</b><small>تخمین تعداد کلمه‌هایی که واقعاً بلدی، با جریمه‌ی حدس و چک دوباره. ${lvlWait > 0 ? `باز می‌شود تا ${fmtWait(lvlWait)} دیگر.` : 'الان آماده است.'}</small></div></button>
     ${practiceUnits().length ? `<button class="gcard main" id="prc"><span class="gic">🔁</span><div><b>تمرین آزاد درس‌ها</b><small>مبحث هر درس را با جمله‌های دیگر، هر چند بار که بخواهی تمرین کن.</small></div></button>` : ''}
     ${practiceUnits().length ? `<button class="gcard main" id="spk"><span class="gic">🎤</span><div><b>تمرین گفتاری</b><small>جمله‌های درس را بلند بگو؛ برنامه می‌شنود و کلمه‌های اشتباه را نشان می‌دهد.</small></div></button>` : ''}
+    <button class="gcard main" id="mis"><span class="gic">🩹</span><div><b>اشتباه‌های من</b><small>${myMistakes().length ? `${nf(Math.min(10, myMistakes().length))} کارتی که بیشتر غلط زده‌ای؛ مرور سبک، بدون اثر روی برنامه.` : 'هنوز اشتباهی ثبت نشده.'}</small></div></button>
     <button class="gcard" id="spd"><span class="gic">⚡</span><div><b>سرعت: درست یا غلط</b><small>۶۰ ثانیه. درست ۱+، غلط ۲−، پس حدس زدن ضرر دارد. بهترین: ${nf(best('speed'))}</small></div></button>
     <button class="gcard" id="mt"><span class="gic">🃏</span><div><b>جفت‌ها</b><small>کارت‌های رو‌به‌پایین؛ هر کلمه را با معنی‌اش جفت کن.</small></div></button>
     <button class="gcard" id="dc"><span class="gic">🎧</span><div><b>دیکته‌ی شنیداری</b><small>۱۰ کلمه می‌شنوی و تایپ می‌کنی. بهترین: ${nf(best('dict'))}/۱۰</small></div></button>
@@ -1793,6 +1837,7 @@ function renderGames() {
   document.getElementById('spd').onclick = speedGame;
   document.getElementById('mt').onclick = matchGame;
   document.getElementById('dc').onclick = dictGame;
+  document.getElementById('mis').onclick = startMistakes;
   const pr = document.getElementById('prc'); if (pr) pr.onclick = practicePick;
   const sp = document.getElementById('spk'); if (sp) sp.onclick = speakPick;
 }
@@ -1802,6 +1847,7 @@ function renderGoals() {
   const days = []; for (let i = 13; i >= 0; i--) { const k = addDays(dayKey(), -i); days.push({ k, L: S.log[k] }); }
   const maxA = Math.max(target(), ...days.map(d => (d.L && d.L.ans) || 0));
   $app().innerHTML = `<div class="page"><h2>اهداف</h2>
+    ${weekReport()}
     <section class="box"><div class="hint">۱۴ روز اخیر (خط = هدف روزانه)</div>
       <div class="chart" style="--goal:${target() / maxA * 100}%">${days.map(d => { const a = (d.L && d.L.ans) || 0; return `<div class="col ${d.L && d.L.met ? 'met' : ''}" title="${d.k}: ${a}"><i style="height:${a / maxA * 100}%"></i></div>`; }).join('')}</div></section>
     <section class="box"><div class="hint">رکوردها</div><div class="stats3"><div><b>${nf(streak())}</b><span>رکورد فعلی</span></div><div><b>${nf(S.bestStreak || 0)}</b><span>بهترین رکورد</span></div><div><b>${nf(totalAns())}</b><span>کل جواب‌ها</span></div></div></section>
