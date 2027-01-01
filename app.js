@@ -4,6 +4,7 @@
 // ---------- ابزارها ----------
 const DAY = 864e5, HOUR = 36e5;
 const KEY = 'englishCoach.v1';
+const CACHE_NAME = 'english-coach-v32';
 const $app = () => document.getElementById('app');
 const nf = n => Number(n).toLocaleString('fa-IR');
 const pct = x => nf(Math.round(x * 100)) + '٪';
@@ -118,7 +119,7 @@ function migrate(st) {
 }
 function load() { try { const s = normalize(JSON.parse(localStorage.getItem(KEY))); if (s) return s; } catch (e) {} return Object.assign(fresh(), { path: 2 }); }
 let S = load(); if (S.setup) localStorage.setItem(KEY, JSON.stringify(S));
-function save() { localStorage.setItem(KEY, JSON.stringify(S)); }
+function save() { localStorage.setItem(KEY, JSON.stringify(S)); if (typeof syncReminder === 'function') syncReminder(); }
 const startEase = () => (S.setup && S.setup.pace === 'slow') ? 2.1 : 2.4;
 function cs(id) { return S.cards[id] || (S.cards[id] = { state: 'new', due: 0, ivl: 0, ease: startEase(), reps: 0, lapses: 0, intro: 0 }); }
 const stateOf = id => (S.cards[id] ? S.cards[id].state : 'new');
@@ -1848,13 +1849,14 @@ function renderGoals() {
   const maxA = Math.max(target(), ...days.map(d => (d.L && d.L.ans) || 0));
   $app().innerHTML = `<div class="page"><h2>اهداف</h2>
     ${weekReport()}
+    ${reminderBox()}
     <section class="box"><div class="hint">۱۴ روز اخیر (خط = هدف روزانه)</div>
       <div class="chart" style="--goal:${target() / maxA * 100}%">${days.map(d => { const a = (d.L && d.L.ans) || 0; return `<div class="col ${d.L && d.L.met ? 'met' : ''}" title="${d.k}: ${a}"><i style="height:${a / maxA * 100}%"></i></div>`; }).join('')}</div></section>
     <section class="box"><div class="hint">رکوردها</div><div class="stats3"><div><b>${nf(streak())}</b><span>رکورد فعلی</span></div><div><b>${nf(S.bestStreak || 0)}</b><span>بهترین رکورد</span></div><div><b>${nf(totalAns())}</b><span>کل جواب‌ها</span></div></div></section>
     <section class="box">${all.map(g => S.achieved[g.m.id] ? `<div class="goal done"><span class="gi">${g.m.icon}</span><div>${esc(g.m.t)}</div><span class="sm">✓ ${new Date(S.achieved[g.m.id]).toLocaleDateString('fa-IR')}</span></div>` : goalRow(g)).join('')}</section>
     ${levelHistory()}
   </div>${nav()}`;
-  bindNav();
+  bindNav(); bindReminder();
 }
 
 function renderRules() {
@@ -1898,6 +1900,46 @@ function renderRules() {
   document.getElementById('reset').onclick = async () => { if (await ask('همه‌ی پیشرفت پاک شود؟') && await ask('مطمئنی؟ این کار برگشت ندارد.', 'پاک کن', 'نه')) { localStorage.removeItem(KEY); localStorage.removeItem(LOCK_KEY); S = fresh(); VIEW = 'home'; if (hasCrypto) lockScreen('new', render); else go('home'); } };
 }
 
+// ---------- یادآور هوشمند ----------
+// برنامه سرور ندارد؛ پس وضعیت امروز در کش نوشته می‌شود و service worker (اگر مرورگر اجازه بدهد) فقط وقتی هدف امروز انجام نشده اعلان می‌دهد.
+// اندروید کروم با برنامهٔ نصب‌شده این را پشتیبانی می‌کند، ولی زمان دقیق اجرا دست مرورگر است. تقویم گوشی تنها راه دقیق است.
+function syncReminder() {
+  if (!S.setup || !('caches' in window)) return;
+  const L = S.log[dayKey()], s = streak();
+  caches.open(CACHE_NAME).then(async c => {
+    const old = await c.match('reminder-state').then(r => r && r.json()).catch(() => null);
+    const st = { on: !!S.remind, time: S.setup.time, cue: S.setup.cue, day: dayKey(), met: !!(L && L.met), streak: s };
+    if (old && old.notified) st.notified = old.notified;
+    return c.put('reminder-state', new Response(JSON.stringify(st)));
+  }).catch(() => {});
+}
+async function setReminder(on) {
+  if (!on) { S.remind = false; save(); syncReminder(); return 'off'; }
+  if (!('Notification' in window)) return 'unsupported';
+  const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  if (perm !== 'granted') return 'denied';
+  S.remind = true; save(); syncReminder();
+  try { const reg = await navigator.serviceWorker.ready; if (reg.periodicSync) { await reg.periodicSync.register('remind', { minInterval: 3600e3 }); return 'periodic'; } } catch (e) {}
+  return 'noperiodic';
+}
+function reminderBox() {
+  const st = !('Notification' in window) ? 'این مرورگر اعلان ندارد.' : S.remind ? 'روشن است.' : 'خاموش است.';
+  return `<section class="box"><div class="hint">⏰ یادآور</div><p>ساعت قرارت: <b>${esc(S.setup.time.replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[d]))}</b> · ${esc(S.setup.cue)}</p>
+    <p class="hint">اعلان فقط وقتی می‌آید که هدف امروزت انجام نشده باشد؛ اگر رکوردت در خطر باشد، همین را می‌گوید. اعلان ${st}</p>
+    <button class="ghost wide" id="rm-toggle">${S.remind ? '🔕 خاموش کردن اعلان' : '🔔 روشن کردن اعلان'}</button>
+    <button class="ghost wide" id="rm-ics">📅 افزودن به تقویم گوشی (دقیق‌ترین راه)</button>
+    <p class="hint" id="rm-note">اعلان برنامه روی گوشی فقط در حالت «نصب‌شده» و در اندروید کروم کار می‌کند و ساعتش دقیق نیست. اگر باید حتماً سر ساعت یادآوری شوی، تقویم را هم اضافه کن.</p></section>`;
+}
+function bindReminder() {
+  const t = document.getElementById('rm-toggle'), i = document.getElementById('rm-ics');
+  if (i) i.onclick = downloadICS;
+  if (t) t.onclick = async () => {
+    const r = await setReminder(!S.remind);
+    const msg = { off: 'اعلان خاموش شد.', unsupported: 'این مرورگر اعلان ندارد؛ تقویم را استفاده کن.', denied: 'اجازهٔ اعلان داده نشد. از تنظیمات مرورگر باید باز شود.',
+      periodic: 'اعلان روشن شد. یادآور در پس‌زمینه ثبت شد؛ ساعتش دقیق نیست.', noperiodic: 'اعلان روشن شد، ولی این مرورگر پس‌زمینه را پشتیبانی نمی‌کند؛ برای یادآوری سر ساعت تقویم را اضافه کن.' }[r];
+    toast(msg); renderGoals();
+  };
+}
 function download(name, text, type) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
